@@ -25,7 +25,7 @@
     <string name="get_api_key">Získat klíč Gemini API</string>
     <string name="api_key_guide">Pro používání VOXO potřebujete klíč Gemini API z Google AI Studio.</string>
     <string name="help_title">O aplikaci VOXO</string>
-    <string name="help_content">VOXO zajišťuje živý překlad mluveného obsahu a jeho dabing pomocí umělé inteligence. Je určeno pro videa, filmy, seriály, hry i další obsah.</string>
+    <string name="help_content">1. Otevřete Nastavení a zadejte svůj klíč Gemini API.\n2. Vyberte jazyk dabingu a případně přízvuk.\n3. Zvolte hlas a režim dabingu.\n4. Nastavte hlasitost AI hlasu a původního zvuku.\n5. Klepněte na Spustit dabing a VOXO začne překládat v reálném čase.\n6. Pokud instalujete VOXO na Samsung s One UI 6 nebo novějším a instalace je blokována, může být nutné dočasně vypnout funkci Auto Blocker v nastavení zabezpečení.</string>
     <string name="close">Zavřít</string>
     <string name="voice_persona">Hlas AI dabingu</string>
     <string name="voice_persona_desc">Vyberte hlas pro filmy, hry nebo univerzální použití.</string>
@@ -87,4 +87,5 @@
     <string name="notification_title">VOXO – živý dabing</string>
     <string name="notification_text">Připojeno, probíhá dabing…</string>
     <string name="notification_disconnect">Odpojit</string>
+    <string name="how_to_title">Rychlý návod</string>
 </resources>
