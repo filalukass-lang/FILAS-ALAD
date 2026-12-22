@@ -748,7 +748,7 @@ fun AnimatedWaveform(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(160.dp),
+            .height(168.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
