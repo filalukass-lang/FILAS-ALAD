@@ -50,6 +50,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.alad.app.R
+import com.alad.app.core.locale.AppLanguageManager
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +113,7 @@ class OverlayWidgetService : LifecycleService() {
         }
 
         // Setup Controller ComposeView
-        controllerComposeView = ComposeView(this).apply {
+        controllerComposeView = ComposeView(AppLanguageManager.wrap(this)).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 ALADTheme {
@@ -147,7 +148,7 @@ class OverlayWidgetService : LifecycleService() {
         controllerComposeView.setViewTreeViewModelStoreOwner(viewModelStoreOwner)
 
         // Setup Subtitle ComposeView
-        subtitleComposeView = ComposeView(this).apply {
+        subtitleComposeView = ComposeView(AppLanguageManager.wrap(this)).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             visibility = View.GONE
             setContent {
@@ -313,7 +314,7 @@ fun FloatingControllerCapsule(
                 } else {
                     Icon(
                         imageVector = Icons.Default.PlayArrow,
-                        contentDescription = "Start Dubbing",
+                        contentDescription = stringResource(R.string.btn_start),
                         tint = Color.White,
                         modifier = Modifier.size(17.dp)
                     )
@@ -374,7 +375,7 @@ fun FloatingControllerCapsule(
             ) {
                 Icon(
                     imageVector = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = "Toggle Mute",
+                    contentDescription = stringResource(R.string.mute_dubbing_description),
                     tint = if (isDubbingMuted) NeonCoral else Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(14.dp)
                 )
@@ -398,7 +399,7 @@ fun FloatingControllerCapsule(
             ) {
                 Icon(
                     imageVector = if (isSubtitleVisible) Icons.Default.Subtitles else Icons.Default.VisibilityOff,
-                    contentDescription = "Toggle Subtitles",
+                    contentDescription = stringResource(R.string.toggle_subtitles_description),
                     tint = if (isSubtitleVisible) NeonCyan else Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.size(14.dp)
                 )
@@ -421,7 +422,7 @@ fun FloatingControllerCapsule(
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Close Widget",
+                contentDescription = stringResource(R.string.close_widget_description),
                 tint = Color.White.copy(alpha = 0.75f),
                 modifier = Modifier.size(13.dp)
             )
@@ -501,7 +502,7 @@ fun FloatingCinemaSubtitles(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "VOXO SUBTITLES",
+                        text = stringResource(R.string.widget_subtitles_title),
                         color = NeonCyan,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -528,7 +529,7 @@ fun FloatingCinemaSubtitles(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Hide Subtitles",
+                        contentDescription = stringResource(R.string.hide_subtitles_description),
                         tint = TextSecondary,
                         modifier = Modifier.size(12.dp)
                     )
