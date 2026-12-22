@@ -12,6 +12,9 @@ class AudioCaptureManager {
     private var audioRecord: AudioRecord? = null
 
     @Volatile
+    private var captureThread: Thread? = null
+
+    @Volatile
     private var isRecording = false
 
     companion object {
@@ -72,7 +75,7 @@ class AudioCaptureManager {
             isRecording = true
             Log.d(TAG, "AudioPlaybackCapture started successfully. Recording state: ${createdRecorder.recordingState}")
 
-            Thread({
+            val worker = Thread({
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
                 val buffer = ByteArray(CHUNK_SIZE)
                 var chunksRead = 0
@@ -82,7 +85,9 @@ class AudioCaptureManager {
                         val read = try {
                             createdRecorder.read(buffer, 0, buffer.size)
                         } catch (e: Exception) {
-                            Log.e(TAG, "AudioRecord read failed", e)
+                            if (isRecording) {
+                                Log.e(TAG, "AudioRecord read failed", e)
+                            }
                             break
                         }
 
@@ -100,12 +105,19 @@ class AudioCaptureManager {
                                 }
                             }
                             read < 0 -> {
-                                Log.e(TAG, "AudioRecord returned read error: $read")
+                                if (isRecording) {
+                                    Log.e(TAG, "AudioRecord returned read error: $read")
+                                }
                                 break
                             }
                             else -> {
                                 // Avoid a tight CPU loop if AudioRecord temporarily returns no data.
-                                Thread.yield()
+                                try {
+                                    Thread.sleep(5)
+                                } catch (_: InterruptedException) {
+                                    Thread.currentThread().interrupt()
+                                    break
+                                }
                             }
                         }
                     }
@@ -114,8 +126,13 @@ class AudioCaptureManager {
                         Log.w(TAG, "Audio capture thread ended unexpectedly")
                         isRecording = false
                     }
+                    if (captureThread === Thread.currentThread()) {
+                        captureThread = null
+                    }
                 }
-            }, "AudioCaptureThread").start()
+            }, "AudioCaptureThread")
+            captureThread = worker
+            worker.start()
         } catch (e: Exception) {
             isRecording = false
             try {
@@ -142,16 +159,29 @@ class AudioCaptureManager {
         if (recorder != null) {
             try {
                 if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    // stop() unblocks a blocking AudioRecord.read() on the capture thread.
                     recorder.stop()
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "Error stopping audioRecord", e)
-            } finally {
-                try {
-                    recorder.release()
-                } catch (e: Exception) {
-                    Log.w(TAG, "Error releasing audioRecord", e)
-                }
+            }
+        }
+
+        val worker = captureThread
+        captureThread = null
+        if (worker != null && worker !== Thread.currentThread()) {
+            try {
+                worker.join(750)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+
+        if (recorder != null) {
+            try {
+                recorder.release()
+            } catch (e: Exception) {
+                Log.w(TAG, "Error releasing audioRecord", e)
             }
         }
     }
