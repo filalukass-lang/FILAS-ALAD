@@ -37,7 +37,7 @@ class AudioPlayerManager(private val context: Context) {
 
     @Volatile private var currentVolume: Float = 1.0f
     @Volatile private var isDubbingMuted: Boolean = false
-    @Volatile private var currentVoicePersona: String = "Charon"
+    @Volatile private var currentVoicePersona: String = "Knox"
 
     fun setVoicePersona(persona: String) {
         currentVoicePersona = persona
