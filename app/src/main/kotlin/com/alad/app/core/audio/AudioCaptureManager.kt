@@ -32,6 +32,7 @@ class AudioCaptureManager {
     ) {
         if (isRecording) return
 
+        var recorder: AudioRecord? = null
         try {
             val configBuilder = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
@@ -52,7 +53,7 @@ class AudioCaptureManager {
 
             val bufferSize = maxOf(MIN_BUFFER_SIZE, CHUNK_SIZE * 4)
 
-            val recorder = AudioRecord.Builder()
+            recorder = AudioRecord.Builder()
                 .setAudioFormat(format)
                 .setAudioPlaybackCaptureConfig(config)
                 .setBufferSizeInBytes(bufferSize)
@@ -61,6 +62,7 @@ class AudioCaptureManager {
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                 Log.e(TAG, "AudioRecord failed to initialize! State: ${recorder.state}")
                 recorder.release()
+                recorder = null
                 return
             }
 
@@ -116,7 +118,12 @@ class AudioCaptureManager {
         } catch (e: Exception) {
             isRecording = false
             try {
-                audioRecord?.release()
+                recorder?.let { failedRecorder ->
+                    if (failedRecorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                        failedRecorder.stop()
+                    }
+                    failedRecorder.release()
+                }
             } catch (releaseError: Exception) {
                 Log.w(TAG, "Error releasing AudioRecord after startup failure", releaseError)
             }
