@@ -30,7 +30,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         // Restart the socket before its internal queue can become minutes behind.
         private const val MAX_WEBSOCKET_QUEUE_BYTES = 96L * 1024L
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
-        private const val RECONNECT_MAX_DELAY_MS = 15_000L
+        // Keep outages recoverable for live speech; stale input is discarded instead of replayed.
+        private const val RECONNECT_MAX_DELAY_MS = 5_000L
     }
 
     @Volatile
