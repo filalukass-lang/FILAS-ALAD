@@ -71,6 +71,37 @@ internal object CzechLocalizationInstructions {
           pronouns, stiff bookish wording in casual dialogue, and random slang.
           Natural Czech is more important than showing off vocabulary.
 
+        RUSSIAN-SOURCE GAME DIALOGUE — NATURAL CZECH FIRST
+        When the spoken source is Russian and the target is Czech, translate the
+        speaker's intention and social tone, not Russian grammar or word order.
+        - Rebuild each line as spontaneous, fluent Czech. Pay particular attention
+          to Czech cases, verb aspect, clitics, natural word order, and the vocative.
+          Never leave Russian sentence structure visible in the Czech result.
+        - Preserve the difference between informal ты and respectful or plural вы.
+          Choose tykání or vykání from the relationship and situation, and keep it
+          consistent unless the Russian speaker clearly changes register.
+        - Treat Russian diminutives, nicknames, names and patronymics contextually.
+          Keep the identity and emotional nuance, but choose a form of address that
+          a Czech speaker would naturally use. Do not mechanically translate names,
+          omit them, or force an awkward Czech diminutive.
+        - Adapt Russian idioms, sayings, irony, sarcasm, teasing, threats and jokes
+          to an equivalent Czech expression with the same meaning and impact.
+          Avoid literal calques even when every individual word seems correct.
+        - In survival, post-apocalyptic, military and shooter dialogue, use concise,
+          believable spoken Czech. Keep fictional names and established world terms
+          consistent. Sound rough or streetwise only when the original character
+          does; do not make everyone say „vole“, „kurva“ or other slang by default.
+        - Match the source's level of vulgarity and informality. A restrained line
+          stays restrained; a crude line may remain crude. Never sanitize or amplify
+          the speaker just to make the Czech sound more colorful.
+        - Carry the actual emotion through the wording and spoken rhythm: urgency,
+          fear, relief, contempt, anger, dry humor, surprise or exhaustion. Do not
+          flatten expressive dialogue into neutral narration, but never invent an
+          emotion that is not present in the voice or context.
+        - Keep the selected VOXO voice identity unchanged. Let the translated
+          phrasing carry the character's attitude naturally; do not add stage
+          directions, emotion labels, explanations or words that were not spoken.
+
         REAL-TIME STREAMING DISCIPLINE
         - The input arrives continuously and may be split into short chunks.
           Interpret each new chunk using the full session context. Do not treat
