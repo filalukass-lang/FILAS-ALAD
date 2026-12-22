@@ -23,7 +23,9 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         private const val TAG = "ALADWebSocketManager"
         private const val GEMINI_WS_URL =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        private const val MAX_PENDING_AUDIO_CHUNKS = 20
+        // Input frames are 100ms each; cap setup/reconnect backlog at 800ms
+        // so the app does not play a long queue of already stale translated speech.
+        private const val MAX_PENDING_AUDIO_CHUNKS = 8
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
         private const val RECONNECT_MAX_DELAY_MS = 15_000L
     }

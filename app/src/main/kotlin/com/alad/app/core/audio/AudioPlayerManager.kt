@@ -78,9 +78,6 @@ class AudioPlayerManager(private val context: Context) {
         try {
             initialMusicVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
             maxMusicVolume = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
-            if (initialMusicVolume <= 0) {
-                initialMusicVolume = (maxMusicVolume * 0.7f).toInt().coerceAtLeast(1)
-            }
         } catch (e: Exception) {
             Log.w(TAG, "Could not query STREAM_MUSIC volume", e)
         }
@@ -115,23 +112,9 @@ class AudioPlayerManager(private val context: Context) {
                 }
 
                 try {
-                    // Preserve Google's selected voice timbre. This stage only applies
-                    // the app's volume control and a soft PCM limiter.
-                    val gain = currentVolume.coerceIn(0f, 1f).let { it * it * 1.35f }
-                    val processedChunk = ByteArray(chunk.size)
-                    val numSamples = chunk.size / 2
-
-                    for (i in 0 until numSamples) {
-                        val byteIndex = i * 2
-                        val low = chunk[byteIndex].toInt() and 0xFF
-                        val high = chunk[byteIndex + 1].toInt()
-                        val sample = ((high shl 8) or low).toShort().toFloat()
-                        val scaled = (sample * gain).coerceIn(-32767f, 32767f).toInt()
-                        processedChunk[byteIndex] = (scaled and 0xFF).toByte()
-                        processedChunk[byteIndex + 1] = ((scaled shr 8) and 0xFF).toByte()
-                    }
-
-                    writeChunk(processedChunk)
+                    // Keep the model's PCM untouched. AudioTrack applies the selected
+                    // dubbing volume exactly once through setVolume().
+                    writeChunk(chunk)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -309,7 +292,8 @@ class AudioPlayerManager(private val context: Context) {
 
     fun setOriginalMediaAudio(volumeRatio: Float, isMuted: Boolean) {
         try {
-            val baseVol = if (initialMusicVolume > 0) initialMusicVolume else (maxMusicVolume * 0.7f).toInt()
+            // A captured value of 0 is intentional and must not be replaced by a fallback.
+            val baseVol = if (initialMusicVolume >= 0) initialMusicVolume else (maxMusicVolume * 0.7f).toInt()
             val targetVolume = if (isMuted) {
                 0
             } else {
