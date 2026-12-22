@@ -29,12 +29,16 @@
     <string name="close">Close</string>
 
     <string name="voice_persona">AI Voice Persona</string>
-    <string name="voice_persona_desc">Choose one consistent AI voice for all translated speakers.</string>
-    <string name="voice_puck">Puck (Energetic &amp; Friendly)</string>
-    <string name="voice_charon">Charon (Deep &amp; Resonant)</string>
-    <string name="voice_aoede">Aoede (Melodic &amp; Warm)</string>
-    <string name="voice_fenrir">Fenrir (Crisp &amp; Authoritative)</string>
-    <string name="voice_kore">Kore (Gentle &amp; Calm)</string>
+    <string name="voice_persona_desc">Choose a voice for film, games, or universal use.</string>
+    <string name="voice_category_film">Film</string>
+    <string name="voice_category_game">Game</string>
+    <string name="voice_category_universal">Universal</string>
+    <string name="voice_riko">Riko — Deep, confident and clear (Male)</string>
+    <string name="voice_tova">Tova — Resonant and soothing (Female)</string>
+    <string name="voice_mako">Mako — Energetic and expressive (Male)</string>
+    <string name="voice_kira">Kira — Cool and confident (Female)</string>
+    <string name="voice_knox">Knox — Warm and conversational (Male)</string>
+    <string name="voice_fola">Fola — Clear and friendly (Female)</string>
 
     <string name="dubbing_mode">Dubbing Mode</string>
     <string name="mode_hybrid">Voice + Subtitles</string>
