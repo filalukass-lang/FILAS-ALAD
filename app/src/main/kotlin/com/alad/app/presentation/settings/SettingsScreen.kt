@@ -267,6 +267,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val voices = listOf(
+                            Triple(UserPreferencesRepository.VOICE_AUTO, stringResource(R.string.voice_auto), stringResource(R.string.voice_auto_badge)),
                             Triple("Puck", stringResource(R.string.voice_puck), "Energetic"),
                             Triple("Charon", stringResource(R.string.voice_charon), "Deep"),
                             Triple("Aoede", stringResource(R.string.voice_aoede), "Melodic"),
