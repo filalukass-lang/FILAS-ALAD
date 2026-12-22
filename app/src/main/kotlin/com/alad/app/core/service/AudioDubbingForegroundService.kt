@@ -167,7 +167,6 @@ class AudioDubbingForegroundService : Service() {
                 if (dubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                     audioPlayerManager = AudioPlayerManager(applicationContext)
                     audioPlayerManager?.start()
-                    audioPlayerManager?.setVoicePersona(voicePersona)
                     audioPlayerManager?.setDubbingAudio(volumeRatio, isDubbingMuted)
                     audioPlayerManager?.setOriginalMediaAudio(originalVolume, isOriginalMuted)
                 }
@@ -231,7 +230,7 @@ class AudioDubbingForegroundService : Service() {
                     // 3. Real-time voice persona timbre shaping without dropping WebSocket
                     launch {
                         repository.voicePersonaFlow.collect { newVoice ->
-                            audioPlayerManager?.setVoicePersona(newVoice)
+                            webSocketManager?.updateVoicePersona(newVoice)
                         }
                     }
 
@@ -248,7 +247,6 @@ class AudioDubbingForegroundService : Service() {
                             } else if (audioPlayerManager == null) {
                                 val player = AudioPlayerManager(applicationContext)
                                 player.start()
-                                player.setVoicePersona(repository.voicePersonaFlow.first())
                                 player.setDubbingAudio(
                                     DubbingSessionRepository.dubbingVolume.value,
                                     DubbingSessionRepository.isDubbingMuted.value
