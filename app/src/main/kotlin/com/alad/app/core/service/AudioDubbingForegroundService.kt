@@ -369,7 +369,7 @@ class AudioDubbingForegroundService : Service() {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("ALAD Live Dubbing")
+            .setContentTitle("VOXO Live Dubbing")
             .setContentText("Connected and dubbing...")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setPriority(NotificationCompat.PRIORITY_LOW)
