@@ -86,7 +86,7 @@ fun MainScreen(
                     .fillMaxWidth()
                     .padding(16.dp),
                 shape = RoundedCornerShape(24.dp),
-                backgroundColor = Color(0xFF10192C),
+                backgroundColor = Color(0xFF123C5B),
                 borderColor = NeonCyan,
                 borderAlpha = 0.35f
             ) {
@@ -409,7 +409,7 @@ fun MainScreen(
                                     searchQuery = ""
                                 },
                                 modifier = Modifier
-                                    .background(Color(0xFF131D31))
+                                    .background(Color(0xFF0D3150))
                                     .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(12.dp))
                             ) {
                                 val filtered = supportedLanguages.filter {
