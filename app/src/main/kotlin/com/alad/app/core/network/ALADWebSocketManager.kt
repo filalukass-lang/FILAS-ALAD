@@ -469,8 +469,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     voiceDeliveryInstruction +
                     "Use natural spoken register appropriate to the scene, not forced slang."
 
-                // Keep the established Czech localization profile unchanged.
-                // All other supported targets receive their own native-language guidance.
+                // Use a dedicated native-language profile for each supported target.
                 val targetLanguageInstruction =
                     if (targetLangCode == "cs") {
                         CzechLocalizationInstructions.PROMPT
