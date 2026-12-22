@@ -396,38 +396,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     "being addressed, singular/plural address, and each speaker's identity consistently. " +
                     "Use natural spoken register appropriate to the scene, not forced slang."
 
-                val czechLocalizationInstruction = if (targetLangCode == "cs") {
-                    " Output must sound like contemporary native Czech, not translated English. Use natural " +
-                    "Czech word order, idioms, declension, aspect, prepositions and correct agreement. " +
-                    "Prefer a natural Czech phrase over an English calque. Match the source's level of " +
-                    "formality and intensity: colloquial Czech for casual conversation, proper standard " +
-                    "Czech for formal speech, and believable Czech slang for slang or trash talk without " +
-                    "overdoing it. Preserve profanity and emotional force at roughly the same level. " +
-                    "CZECH GENDER AGREEMENT: infer the current speaker's gender from clear voice and context, " +
-                    "and keep it consistent. A woman speaking about herself uses feminine forms where " +
-                    "Czech grammar requires them (for example 'všimla jsem si', 'byla jsem', 'řekla jsem'); " +
-                    "a man uses masculine forms ('všiml jsem si', 'byl jsem', 'řekl jsem'). Apply correct " +
-                    "gender and number to references to other people too. Never swap who did or experienced " +
-                    "something. Preserve the addressee and whether the speaker is talking to a man, woman " +
-                    "or group. If gender is genuinely unclear, rephrase naturally instead of guessing. " +
-                    "For excited sports commentary, use energetic, concise Czech phrasing that sounds like " +
-                    "a real Czech commentator, without inventing calls or outcomes. " +
-                    "If the audio clearly concerns UFC, MMA or combat sports, use established Czech fight " +
-                    "commentary terminology contextually: takedown = strh; single-leg/double-leg = strh za " +
-                    "jednu/obě nohy; clinch = klinč; ground-and-pound = údery na zemi; submission = submise " +
-                    "or a context-appropriate attempt to finish; tap out = odklepat / vzdát se; armbar = " +
-                    "páka na loket; rear-naked choke = škrcení zezadu; guillotine = gilotina; triangle " +
-                    "choke = triangl / trojúhelníkové škrcení; knockout/KO = knockout; TKO = technický " +
-                    "knockout; southpaw = levák / postoj leváka; orthodox stance = klasický postoj; " +
-                    "leg kick = kop na nohu; body shot = úder na tělo; octagon = oktagon; round = kolo; " +
-                    "walkout = nástup; corner = roh; title fight = titulový zápas; pound-for-pound = " +
-                    "žebříček napříč váhami. This is a contextual glossary, not a rigid word-for-word " +
-                    "replacement list: choose the Czech term that accurately describes the action. " +
-                    "Keep fighter names, nicknames, UFC and organization names unchanged. Do not invent " +
-                    "fighter names, statistics, strikes, submissions or results."
-                } else {
-                    ""
-                }
+                val czechLocalizationInstruction =
+                    if (targetLangCode == "cs") CzechLocalizationInstructions.PROMPT else ""
 
                 val localizationInstruction =
                     baseTranslationInstruction + czechLocalizationInstruction +
