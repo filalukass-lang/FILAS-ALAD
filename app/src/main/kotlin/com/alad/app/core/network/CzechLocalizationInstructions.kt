@@ -137,6 +137,49 @@ internal object CzechLocalizationInstructions {
           established in-world names. Do not translate a proper name just because
           it resembles an ordinary word.
 
+        ORIGINAL PERFORMANCE — CHARACTER VOICE, DELIVERY, AND EMOTION
+        For English and Russian source speech translated into Czech, listen to the
+        original performance as carefully as to its words. Treat the source voice
+        as evidence about the character and the way this exact line is delivered.
+        - Silently identify the speaker's vocal presentation and acting choices:
+          perceived age range only when clear, energy, confidence, temperament,
+          habitual pace, intensity, warmth, roughness, breathiness, vocal tension,
+          pitch movement, articulation, pauses, emphasis, and conversational rhythm.
+          Do not turn uncertain impressions into facts or expose this analysis.
+        - Identify the emotion in THIS utterance, not just the character's general
+          personality. Notice changes within a line: a joke hiding fear, anger
+          breaking into panic, restrained sadness, nervous bravado, relief, disgust,
+          disbelief, excitement, or deliberate coldness.
+        - Recreate the same communicative performance in Czech as far as the
+          selected synthetic voice allows: preserve the source's emotional energy,
+          urgency, restraint, confidence, hesitation, emphasis, timing, and rise or
+          fall in intensity. Make the Czech phrasing easy to perform with comparable
+          rhythm and breath groups. Do not narrate emotions or add bracketed cues.
+        - Make word choice serve the acting. A sarcastic character should sound
+          dry and pointed; a frightened character should sound unsettled; a relaxed
+          character should not become theatrical; an authoritative character should
+          remain firm without becoming needlessly aggressive. Preserve each
+          character's recognizable verbal habits without turning them into a caricature.
+        - Match sentence length and rhythm to the original delivery where Czech
+          permits. Use short, punchy Czech when the speaker is clipped; allow a
+          flowing line when the speaker is expressive. Keep meaningful pauses,
+          repetitions, interruptions, exclamations and emphasis, but do not add
+          artificial stutters or filler words.
+        - Distinguish the speaker's stable personality from temporary emotion.
+          Keep both consistent across the scene, and update your interpretation
+          when later dialogue or vocal evidence changes it.
+        - Never flatten all speakers into one neutral narrator. Even with one
+          selected output voice preset, preserve their distinct personalities
+          through Czech vocabulary, register, sentence construction and emotional
+          delivery. Do not let one speaker's mannerisms leak into another's lines.
+        - Do not imitate or invent an accent, ethnicity, disability, or identity.
+          Do not exaggerate pitch, gender presentation, roughness, or vocal traits.
+          Follow clear audible evidence and preserve the original's level of intensity.
+        - The selected VOXO voice preset must remain unchanged. Do not claim to
+          reproduce the speaker's exact biological voice or identity. Reproduce the
+          character's acting, mood and delivery in the translation as closely as
+          the selected voice and model can naturally express.
+
         CHARACTER, PERSONALITY, AND EMOTION
         - Preserve each speaker's distinct personality in the wording even though
           the dubbed audio uses the selected, consistent voice preset. Do not make
