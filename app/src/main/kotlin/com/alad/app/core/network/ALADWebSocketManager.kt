@@ -24,7 +24,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         private const val GEMINI_WS_URL =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         private const val MAX_PENDING_AUDIO_CHUNKS = 20
-        private const val MAX_RECONNECT_ATTEMPTS = 3
+        private const val RECONNECT_BASE_DELAY_MS = 1_000L
+        private const val RECONNECT_MAX_DELAY_MS = 15_000L
     }
 
     @Volatile
@@ -268,17 +269,39 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     onTurnComplete?.invoke()
                 }
             } else if (json.has("setupComplete") || json.has("setup_complete")) {
+                var reconnectAfterFlush = false
                 synchronized(audioQueueLock) {
-                    // Flush queued audio before marking the queue available to new frames.
-                    // This preserves the original PCM order across a reconnect.
-                    pendingAudio.forEach { sendAudioNow(it) }
+                    // Flush the short pending window in order. Keep setup marked unavailable
+                    // until the flush succeeds, so new capture frames cannot overtake it.
+                    val queuedAudio = pendingAudio.toList()
                     pendingAudio.clear()
-                    isSetupComplete = true
+                    var sentCount = 0
+                    while (sentCount < queuedAudio.size && sendAudioNow(queuedAudio[sentCount])) {
+                        sentCount++
+                    }
+
+                    if (sentCount < queuedAudio.size) {
+                        for (index in sentCount until queuedAudio.size) {
+                            pendingAudio.add(queuedAudio[index])
+                            if (pendingAudio.size > MAX_PENDING_AUDIO_CHUNKS) {
+                                pendingAudio.removeAt(0)
+                            }
+                        }
+                        isSetupComplete = false
+                        reconnectAfterFlush = true
+                    } else {
+                        isSetupComplete = true
+                    }
                 }
 
-                reconnectAttempts = 0
-                Log.d(TAG, "Gemini Setup Complete - Ready for audio streaming")
-                onStatusChanged?.invoke("Gemini Ready")
+                if (reconnectAfterFlush) {
+                    Log.w(TAG, "Audio queue flush failed; reconnecting without dropping the pending window")
+                    scheduleReconnect(delayMs = 250L)
+                } else {
+                    reconnectAttempts = 0
+                    Log.d(TAG, "Gemini Setup Complete - Ready for audio streaming")
+                    onStatusChanged?.invoke("Gemini Ready")
+                }
             } else if (json.has("error")) {
                 val errMessage = json.optJSONObject("error")
                     ?.optString("message", "Unknown error")
@@ -301,23 +324,28 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     @Synchronized
     private fun scheduleReconnect(
-        delayMs: Long = 1_000L,
+        delayMs: Long? = null,
         attemptResume: Boolean = true
     ) {
         if (manuallyDisconnected || reconnectScheduled) return
 
-        if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-            onStatusChanged?.invoke("Error: Gemini connection could not be restored")
-            return
-        }
-
-        reconnectAttempts += 1
+        // Do not permanently give up after a few transient network interruptions.
+        // Back off to 15 seconds, then keep retrying until the user stops dubbing
+        // or a new connection completes setup successfully.
+        val exponent = reconnectAttempts.coerceAtMost(4)
+        val backoffDelay = (RECONNECT_BASE_DELAY_MS * (1 shl exponent))
+            .coerceAtMost(RECONNECT_MAX_DELAY_MS)
+        val actualDelay = (delayMs ?: backoffDelay).coerceIn(250L, RECONNECT_MAX_DELAY_MS)
+        reconnectAttempts = (reconnectAttempts + 1).coerceAtMost(5)
         reconnectScheduled = true
         synchronized(audioQueueLock) {
             isSetupComplete = false
         }
 
         val handleToResume = if (attemptResume) sessionHandle else null
+        Log.w(TAG, "Scheduling Gemini Live reconnect in ${actualDelay}ms (attempt ${reconnectAttempts}, resume=${!handleToResume.isNullOrBlank()})")
+        onStatusChanged?.invoke("Connection interrupted; reconnecting")
+
         webSocket?.close(1000, "Reconnecting Gemini Live session")
 
         val task = Runnable {
@@ -333,7 +361,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         }
 
         reconnectRunnable = task
-        reconnectHandler.postDelayed(task, delayMs)
+        reconnectHandler.postDelayed(task, actualDelay)
     }
 
     @Synchronized
@@ -429,6 +457,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     }
 
     fun sendAudioData(pcmData: ByteArray) {
+        if (pcmData.isEmpty()) return
+
         val base64Audio = Base64.encodeToString(pcmData, Base64.NO_WRAP)
         val shouldQueue = synchronized(audioQueueLock) {
             if (!isSetupComplete) {
@@ -442,12 +472,21 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             }
         }
 
-        if (!shouldQueue) {
-            sendAudioNow(base64Audio)
+        if (!shouldQueue && !sendAudioNow(base64Audio)) {
+            synchronized(audioQueueLock) {
+                if (!manuallyDisconnected) {
+                    isSetupComplete = false
+                    pendingAudio.add(base64Audio)
+                    if (pendingAudio.size > MAX_PENDING_AUDIO_CHUNKS) {
+                        pendingAudio.removeAt(0)
+                    }
+                }
+            }
+            scheduleReconnect(delayMs = 250L)
         }
     }
 
-    private fun sendAudioNow(base64Audio: String) {
+    private fun sendAudioNow(base64Audio: String): Boolean {
         val inputPayload = JSONObject().apply {
             put("realtimeInput", JSONObject().apply {
                 put("audio", JSONObject().apply {
@@ -458,9 +497,11 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         }
 
         val socket = webSocket
-        if (socket == null || !socket.send(inputPayload.toString())) {
+        val sent = socket?.send(inputPayload.toString()) == true
+        if (!sent) {
             Log.w(TAG, "Audio frame could not be queued on the current WebSocket")
         }
+        return sent
     }
 
     @Synchronized
