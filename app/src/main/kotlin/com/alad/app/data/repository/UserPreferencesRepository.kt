@@ -30,16 +30,32 @@ class UserPreferencesRepository(private val context: Context) {
         const val MODE_AUDIO_ONLY = "AUDIO_ONLY"       // Voice dubbing only
         const val MODE_SUBTITLE_ONLY = "SUBTITLE_ONLY" // Live subtitles only (silent mode)
 
-        const val DEFAULT_VOICE = "Knox"
+        // AUTO omits speechConfig so Gemini can preserve the source speakers'
+        // natural vocal character instead of forcing one narrator voice.
+        const val DEFAULT_VOICE = "AUTO"
 
+        // These are supported Gemini prebuilt voice IDs, not VOXO display names.
         val AVAILABLE_VOICES = listOf(
-            "Riko",  // Film: deep, confident and clear (male)
-            "Tova",  // Film: resonant and soothing (female)
-            "Mako",  // Game: energetic and expressive (male)
-            "Kira",  // Game: cool and confident (female)
-            "Knox",  // Universal: warm and conversational (male)
-            "Fola"   // Universal: clear and friendly (female)
+            "AUTO",
+            "Puck",
+            "Charon",
+            "Aoede",
+            "Fenrir",
+            "Kore",
+            "Zephyr"
         )
+
+        private fun normalizeVoicePersona(savedVoice: String?): String = when (savedVoice) {
+            // Migrate the previous VOXO-only labels to real provider voice IDs.
+            // The old default Knox becomes AUTO, which is the best match for source-style dubbing.
+            "Knox" -> "AUTO"
+            "Riko" -> "Charon"
+            "Tova" -> "Aoede"
+            "Mako" -> "Fenrir"
+            "Kira" -> "Kore"
+            "Fola" -> "Zephyr"
+            else -> savedVoice?.takeIf { it in AVAILABLE_VOICES } ?: DEFAULT_VOICE
+        }
     }
 
     val wsUrlFlow: Flow<String> = context.dataStore.data.map { it[WS_URL] ?: "ws://192.168.1.100:8000/ws/dub" }.distinctUntilChanged()
@@ -51,14 +67,10 @@ class UserPreferencesRepository(private val context: Context) {
     val isDubbingMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_DUBBING_MUTED] ?: false }.distinctUntilChanged()
     val originalVolumeFlow: Flow<Float> = context.dataStore.data.map { it[ORIGINAL_VOLUME] ?: 0.30f }.distinctUntilChanged()
     val isOriginalMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_ORIGINAL_MUTED] ?: false }.distinctUntilChanged()
-    // Keep only the six supported VOXO voices. Migrate old saved presets and
-    // legacy AUTO values to the universal male voice without touching other settings.
+    // Translate legacy display names to provider voice IDs at read time.
+    // No unrelated preferences are rewritten or discarded.
     val voicePersonaFlow: Flow<String> = context.dataStore.data
-        .map { prefs ->
-            prefs[VOICE_PERSONA]
-                ?.takeIf { it in AVAILABLE_VOICES }
-                ?: DEFAULT_VOICE
-        }
+        .map { prefs -> normalizeVoicePersona(prefs[VOICE_PERSONA]) }
         .distinctUntilChanged()
     val dubbingModeFlow: Flow<String> = context.dataStore.data.map { it[DUBBING_MODE] ?: MODE_HYBRID }.distinctUntilChanged()
     val showDualSubtitlesFlow: Flow<Boolean> = context.dataStore.data.map { it[SHOW_DUAL_SUBTITLES] ?: true }.distinctUntilChanged()
