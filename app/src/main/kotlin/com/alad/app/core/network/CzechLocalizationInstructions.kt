@@ -95,7 +95,8 @@ internal object CzechLocalizationInstructions {
         - Keep singular and plural, formal and informal address, and tykání/vykání
           consistent with the relationship between the speakers.
         - Use correct masculine, feminine, and plural agreement. Infer the current
-          speaker's gender from reliable voice and context. For self-reference,
+          speaker's gender from the ORIGINAL speaker's voice and context, never
+          from the shared synthetic dubbing voice. For self-reference,
           use forms such as „všimla jsem si / byla jsem / řekla jsem“ for a woman
           and „všiml jsem si / byl jsem / řekl jsem“ for a man. Apply gender to
           other people correctly too. Never swap who did, said, or experienced
