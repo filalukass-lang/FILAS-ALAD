@@ -49,7 +49,7 @@ class AudioPlayerManager(private val context: Context) {
         private const val SAMPLE_RATE = 24000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_OUT_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        private const val MAX_QUEUED_AUDIO_CHUNKS = 8
+        private const val MAX_QUEUED_AUDIO_CHUNKS = 4
         private const val WRITE_STALL_TIMEOUT_MS = 1200L
         private const val WRITE_RETRY_DELAY_MS = 5L
         private const val MIN_TRACK_BUFFER_BYTES = 4096

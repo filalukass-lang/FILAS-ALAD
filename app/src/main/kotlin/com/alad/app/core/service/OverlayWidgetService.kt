@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -439,6 +440,11 @@ fun FloatingCinemaSubtitles(
     val liveSourceSubtitleText by DubbingSessionRepository.liveSourceSubtitleText.collectAsState()
     val showDualSubtitles by DubbingSessionRepository.showDualSubtitles.collectAsState()
     val connectionStatus by DubbingSessionRepository.connectionStatus.collectAsState()
+    var sourceExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(liveSourceSubtitleText.isEmpty()) {
+        if (liveSourceSubtitleText.isEmpty()) sourceExpanded = false
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "listening")
     val listeningAlpha by infiniteTransition.animateFloat(
@@ -455,6 +461,7 @@ fun FloatingCinemaSubtitles(
         modifier = Modifier
             .padding(horizontal = 16.dp)
             .widthIn(min = 260.dp, max = 360.dp)
+            .animateContentSize()
             .clip(RoundedCornerShape(20.dp))
             .background(
                 Brush.verticalGradient(
@@ -539,14 +546,40 @@ fun FloatingCinemaSubtitles(
             // Subtitle Content (Dual display if available)
             if (liveSubtitleText.isNotEmpty() || (showDualSubtitles && liveSourceSubtitleText.isNotEmpty())) {
                 if (showDualSubtitles && liveSourceSubtitleText.isNotEmpty()) {
-                    Text(
-                        text = liveSourceSubtitleText,
-                        color = TextSecondary.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp,
-                        fontWeight = FontWeight.Normal,
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 3.dp)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = if (liveSubtitleText.isNotEmpty()) 5.dp else 0.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { sourceExpanded = !sourceExpanded }
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "EN",
+                            color = NeonCyan.copy(alpha = 0.9f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = liveSourceSubtitleText,
+                            color = TextSecondary.copy(alpha = 0.85f),
+                            fontSize = 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Normal,
+                            maxLines = if (sourceExpanded) 4 else 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = if (sourceExpanded) "−" else "+",
+                            color = TextSecondary.copy(alpha = 0.7f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(start = 5.dp)
+                        )
+                    }
                 }
 
                 if (liveSubtitleText.isNotEmpty()) {

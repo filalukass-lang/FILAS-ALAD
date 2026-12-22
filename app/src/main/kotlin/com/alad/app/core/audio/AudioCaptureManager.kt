@@ -23,7 +23,7 @@ class AudioCaptureManager {
         const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         val MIN_BUFFER_SIZE = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        const val CHUNK_SIZE = 3200 // 100ms of 16kHz 16-bit mono PCM, recommended by Gemini 4 Live Translate
+        const val CHUNK_SIZE = 1280 // 40ms of 16kHz 16-bit mono PCM for low-latency streaming
     }
 
     @SuppressLint("MissingPermission")
