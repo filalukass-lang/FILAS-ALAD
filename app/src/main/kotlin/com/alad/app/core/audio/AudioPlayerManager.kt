@@ -56,10 +56,9 @@ class AudioPlayerManager(private val context: Context) {
         private const val SAMPLE_RATE = 24000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_OUT_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        // Keep output latency bounded even when Gemini delivers a large audio part.
-        // Each queue item is 80ms of 24kHz mono PCM; ten items cap app-side backlog at 800ms.
-        private const val OUTPUT_FRAME_BYTES = 3_840
-        private const val MAX_QUEUED_AUDIO_CHUNKS = 10
+        // Keep a small number of model parts queued. Do not split a complete
+        // returned speech part into tiny frames here: it may arrive in one burst.
+        private const val MAX_QUEUED_AUDIO_CHUNKS = 4
         private const val WRITE_STALL_TIMEOUT_MS = 1200L
         private const val WRITE_RETRY_DELAY_MS = 5L
         private const val MIN_TRACK_BUFFER_BYTES = 4096
@@ -336,21 +335,10 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun playAudioData(data: ByteArray) {
-        if (!isStarted || !hasAudioFocus || data.size < 2) return
-
-        // Split model output into short aligned PCM frames. A single large model part
-        // must never occupy the player queue for several seconds.
-        val usableSize = data.size - (data.size % 2)
-        var offset = 0
-        while (offset < usableSize) {
-            val end = minOf(offset + OUTPUT_FRAME_BYTES, usableSize)
-            val frame = data.copyOfRange(offset, end)
-            val result = audioChannel.trySend(frame)
-            if (result.isFailure) {
-                Log.w(TAG, "Audio output queue is closed; dropping translated PCM frame")
-                return
-            }
-            offset = end
+        if (!isStarted || !hasAudioFocus || data.isEmpty()) return
+        val result = audioChannel.trySend(data)
+        if (result.isFailure) {
+            Log.w(TAG, "Audio output queue is closed; dropping audio chunk")
         }
     }
 
