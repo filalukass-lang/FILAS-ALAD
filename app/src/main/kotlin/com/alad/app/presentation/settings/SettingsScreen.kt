@@ -266,15 +266,32 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
 
                         Spacer(modifier = Modifier.height(16.dp))
 
-                        val voices = listOf(
-                            Triple("Puck", stringResource(R.string.voice_puck), "Energetic"),
-                            Triple("Charon", stringResource(R.string.voice_charon), "Deep"),
-                            Triple("Aoede", stringResource(R.string.voice_aoede), "Melodic"),
-                            Triple("Fenrir", stringResource(R.string.voice_fenrir), "Authoritative"),
-                            Triple("Kore", stringResource(R.string.voice_kore), "Calm")
+                        val voiceGroups = listOf(
+                            stringResource(R.string.voice_category_film) to listOf(
+                                Triple("Riko", stringResource(R.string.voice_riko), "MALE"),
+                                Triple("Tova", stringResource(R.string.voice_tova), "FEMALE")
+                            ),
+                            stringResource(R.string.voice_category_game) to listOf(
+                                Triple("Mako", stringResource(R.string.voice_mako), "MALE"),
+                                Triple("Kira", stringResource(R.string.voice_kira), "FEMALE")
+                            ),
+                            stringResource(R.string.voice_category_universal) to listOf(
+                                Triple("Knox", stringResource(R.string.voice_knox), "MALE"),
+                                Triple("Fola", stringResource(R.string.voice_fola), "FEMALE")
+                            )
                         )
 
-                        voices.forEach { (voiceId, voiceLabel, badge) ->
+                        voiceGroups.forEach { (categoryTitle, voices) ->
+                            Text(
+                                text = categoryTitle.uppercase(),
+                                color = NeonCyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+                            )
+
+                            voices.forEach { (voiceId, voiceLabel, badge) ->
                             val isSelected = selectedVoice == voiceId
                             Box(
                                 modifier = Modifier
@@ -332,6 +349,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }
