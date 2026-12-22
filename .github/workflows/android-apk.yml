@@ -16,9 +16,12 @@ permissions:
 
 jobs:
   build:
-    name: Build debug APK
+    name: Build VOXO APKs
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # Secrets are never printed or written to the repository.
+      VOXO_SIGNING_READY: ${{ secrets.VOXO_KEYSTORE_BASE64 != '' && secrets.VOXO_KEYSTORE_PASSWORD != '' && secrets.VOXO_KEY_ALIAS != '' && secrets.VOXO_KEY_PASSWORD != '' }}
     steps:
       - name: Check out source
         uses: actions/checkout@v7
@@ -35,15 +38,51 @@ jobs:
           cache-provider: basic
           cache-read-only: false
 
-      - name: Build debug APK
+      - name: Set monotonically increasing app version
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          echo "VOXO_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          echo "VOXO_VERSION_NAME=1.2.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          chmod +x ./gradlew
 
-      - name: Upload APK
+      - name: Build debug APK
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Upload debug APK (testing only)
         uses: actions/upload-artifact@v7
         with:
           name: FILAS-ALAD-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Decode permanent VOXO release keystore
+        if: ${{ env.VOXO_SIGNING_READY == 'true' }}
+        env:
+          VOXO_KEYSTORE_BASE64: ${{ secrets.VOXO_KEYSTORE_BASE64 }}
+          VOXO_KEYSTORE_PATH: ${{ runner.temp }}/voxo-release-key.jks
+        run: |
+          printf '%s' "$VOXO_KEYSTORE_BASE64" | base64 --decode > "$VOXO_KEYSTORE_PATH"
+          test -s "$VOXO_KEYSTORE_PATH"
+          echo "VOXO_KEYSTORE_PATH=$VOXO_KEYSTORE_PATH" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: ${{ env.VOXO_SIGNING_READY == 'true' }}
+        env:
+          VOXO_KEYSTORE_PASSWORD: ${{ secrets.VOXO_KEYSTORE_PASSWORD }}
+          VOXO_KEY_ALIAS: ${{ secrets.VOXO_KEY_ALIAS }}
+          VOXO_KEY_PASSWORD: ${{ secrets.VOXO_KEY_PASSWORD }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Upload signed release APK (use this for installation and updates)
+        if: ${{ env.VOXO_SIGNING_READY == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: VOXO-release-signed
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Explain missing signing secrets
+        if: ${{ env.VOXO_SIGNING_READY != 'true' }}
+        run: |
+          echo "::notice::Signed release APK was skipped. Add VOXO_KEYSTORE_BASE64, VOXO_KEYSTORE_PASSWORD, VOXO_KEY_ALIAS and VOXO_KEY_PASSWORD as repository Actions secrets, then run this workflow again."
