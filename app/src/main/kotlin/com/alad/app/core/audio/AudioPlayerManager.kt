@@ -2,7 +2,6 @@ package com.alad.app.core.audio
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
@@ -26,15 +25,7 @@ class AudioPlayerManager(private val context: Context) {
     private var audioTrack: AudioTrack? = null
 
     private var audioManager: AudioManager? = null
-    private var focusRequest: AudioFocusRequest? = null
     private val trackLock = Any()
-
-    @Volatile
-    private var hasAudioFocus = true
-
-    private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
-        handleAudioFocusChange(focusChange)
-    }
 
     private val playerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     // A real-time translator must not play minutes-old speech after an output stall.
@@ -83,35 +74,16 @@ class AudioPlayerManager(private val context: Context) {
             Log.w(TAG, "Could not query STREAM_MUSIC volume", e)
         }
 
-        val audioAttributes = createAudioAttributes()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
-                .setAudioAttributes(audioAttributes)
-                .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener(focusChangeListener)
-                .build()
-
-            val focusResult = audioManager?.requestAudioFocus(focusRequest!!)
-                ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            hasAudioFocus = focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } else {
-            @Suppress("DEPRECATION")
-            val focusResult = audioManager?.requestAudioFocus(
-                focusChangeListener,
-                AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-            ) ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED
-            hasAudioFocus = focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        }
-
+        // VOXO is a speech overlay mixed over a foreground game's audio. Do not
+        // request transient audio focus: that would compete with the game and can
+        // make the dub pause until the user returns to VOXO.
         synchronized(trackLock) {
             audioTrack = createAudioTrack()
         }
 
         playbackJob = playerScope.launch {
             for (chunk in audioChannel) {
-                if (!hasAudioFocus || isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
+                if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
                     continue
                 }
 
@@ -124,65 +96,6 @@ class AudioPlayerManager(private val context: Context) {
                 } catch (e: Exception) {
                     Log.e(TAG, "Error preparing or writing audio chunk", e)
                 }
-            }
-        }
-    }
-
-    private fun handleAudioFocusChange(focusChange: Int) {
-        when (focusChange) {
-            AudioManager.AUDIOFOCUS_GAIN,
-            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
-            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
-            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK -> {
-                hasAudioFocus = true
-                synchronized(trackLock) {
-                    try {
-                        val track = audioTrack ?: createAudioTrack()?.also { audioTrack = it }
-                        if (track != null && track.state == AudioTrack.STATE_INITIALIZED) {
-                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                                track.pause()
-                            }
-                            // The game may have been in the foreground while Android
-                            // withheld audio focus. Never play the buffered old dialogue later.
-                            track.flush()
-                            track.setVolume(if (isDubbingMuted) 0f else currentVolume)
-                            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                                track.play()
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Could not resume live audio after focus gain", e)
-                    }
-                }
-                Log.i(TAG, "Audio focus regained; stale output buffer flushed")
-            }
-
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                synchronized(trackLock) {
-                    try {
-                        audioTrack?.setVolume(if (isDubbingMuted) 0f else currentVolume * 0.25f)
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Could not duck translated audio", e)
-                    }
-                }
-            }
-
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS -> {
-                hasAudioFocus = false
-                synchronized(trackLock) {
-                    try {
-                        audioTrack?.let { track ->
-                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                                track.pause()
-                            }
-                            track.flush()
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Could not pause and flush translated audio on focus loss", e)
-                    }
-                }
-                Log.w(TAG, "Audio focus lost; live output is discarded until focus returns")
             }
         }
     }
@@ -222,9 +135,7 @@ class AudioPlayerManager(private val context: Context) {
                 null
             } else {
                 track.setVolume(if (isDubbingMuted) 0f else currentVolume)
-                if (hasAudioFocus) {
-                    track.play()
-                }
+                track.play()
                 track
             }
         } catch (e: Exception) {
@@ -279,7 +190,7 @@ class AudioPlayerManager(private val context: Context) {
         var lastProgressAt = SystemClock.elapsedRealtime()
         var recoveryAttempted = false
 
-        while (offset < data.size && playerScope.isActive && hasAudioFocus) {
+        while (offset < data.size && playerScope.isActive) {
             val written = try {
                 track.write(
                     data,
@@ -335,7 +246,7 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun playAudioData(data: ByteArray) {
-        if (!isStarted || !hasAudioFocus || data.isEmpty()) return
+        if (!isStarted || data.isEmpty()) return
         val result = audioChannel.trySend(data)
         if (result.isFailure) {
             Log.w(TAG, "Audio output queue is closed; dropping audio chunk")
@@ -386,13 +297,6 @@ class AudioPlayerManager(private val context: Context) {
         playbackJob?.cancel()
         playbackJob = null
         playerScope.cancel()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            focusRequest?.let { audioManager?.abandonAudioFocusRequest(it) }
-        } else {
-            @Suppress("DEPRECATION")
-            audioManager?.abandonAudioFocus { }
-        }
 
         synchronized(trackLock) {
             val track = audioTrack
