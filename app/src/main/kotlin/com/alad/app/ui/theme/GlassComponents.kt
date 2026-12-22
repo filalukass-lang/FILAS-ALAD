@@ -41,9 +41,9 @@ fun AmbientBackground(
 ) {
     val bgBrush = Brush.verticalGradient(
         colors = listOf(
-            Color(0xFF060911),
-            Color(0xFF0A101D),
-            Color(0xFF070B14)
+            Color(0xFF052440),
+            Color(0xFF0A3152),
+            Color(0xFF062642)
         )
     )
 
@@ -249,8 +249,8 @@ fun StatusBadge(
 
     GlassCard(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        backgroundColor = if (isConnected) Color(0x700B1A2F) else Color(0x550F172A),
+        shape = RoundedCornerShape(30.dp),
+        backgroundColor = if (isConnected) Color(0xA51A4B6D) else Color(0x99143D5D),
         borderColor = if (isConnected) NeonCyan else Color.White,
         borderAlpha = if (isConnected) 0.40f else 0.12f
     ) {
