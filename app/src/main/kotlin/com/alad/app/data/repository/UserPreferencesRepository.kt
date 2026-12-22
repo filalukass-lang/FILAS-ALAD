@@ -26,14 +26,11 @@ class UserPreferencesRepository(private val context: Context) {
         val DUBBING_MODE = stringPreferencesKey("dubbing_mode")
         val SHOW_DUAL_SUBTITLES = booleanPreferencesKey("show_dual_subtitles")
 
-        const val VOICE_AUTO = "AUTO"
-
         const val MODE_HYBRID = "HYBRID"               // Voice dubbing + Live subtitles
         const val MODE_AUDIO_ONLY = "AUDIO_ONLY"       // Voice dubbing only
         const val MODE_SUBTITLE_ONLY = "SUBTITLE_ONLY" // Live subtitles only (silent mode)
 
         val AVAILABLE_VOICES = listOf(
-            VOICE_AUTO, // Mirror each original speaker's voice (Gemini 4 default)
             "Puck",    // Energetic & Friendly
             "Charon",  // Deep & Resonant
             "Aoede",   // Melodic & Warm
@@ -51,7 +48,15 @@ class UserPreferencesRepository(private val context: Context) {
     val isDubbingMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_DUBBING_MUTED] ?: false }.distinctUntilChanged()
     val originalVolumeFlow: Flow<Float> = context.dataStore.data.map { it[ORIGINAL_VOLUME] ?: 0.30f }.distinctUntilChanged()
     val isOriginalMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_ORIGINAL_MUTED] ?: false }.distinctUntilChanged()
-    val voicePersonaFlow: Flow<String> = context.dataStore.data.map { it[VOICE_PERSONA] ?: VOICE_AUTO }.distinctUntilChanged()
+    // Migrate the previous automatic-speaker mode to one stable male voice.
+    // Preserve a manually selected preset, but never let legacy AUTO trigger voice switching.
+    val voicePersonaFlow: Flow<String> = context.dataStore.data
+        .map { prefs ->
+            prefs[VOICE_PERSONA]
+                ?.takeIf { it.isNotBlank() && !it.equals("AUTO", ignoreCase = true) }
+                ?: "Charon"
+        }
+        .distinctUntilChanged()
     val dubbingModeFlow: Flow<String> = context.dataStore.data.map { it[DUBBING_MODE] ?: MODE_HYBRID }.distinctUntilChanged()
     val showDualSubtitlesFlow: Flow<Boolean> = context.dataStore.data.map { it[SHOW_DUAL_SUBTITLES] ?: true }.distinctUntilChanged()
 
