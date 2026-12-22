@@ -380,17 +380,33 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     })
                 })
 
-                if (dialectInstruction.isNotEmpty()) {
-                    put("systemInstruction", JSONObject().apply {
-                        put("parts", JSONArray().put(JSONObject().apply {
-                            put(
-                                "text",
-                                "You are an expert real-time AI live audio dubber. " +
-                                    "$dialectInstruction. Maintain natural pacing and high clarity."
-                            )
-                        }))
-                    })
-                }
+                // Always provide Czech localization guidance, even when no dialect is selected.
+                // This is especially important for grammatical gender in first-person speech.
+                val localizationInstruction =
+                    "You are a professional real-time dialogue translator and voice dubber. " +
+                    "Translate the meaning and intent faithfully into natural, idiomatic spoken Czech, " +
+                    "as a native Czech speaker would actually say it. Do not translate word-for-word. " +
+                    "Preserve each character's personality, emotion, register, humor, sarcasm, " +
+                    "relationships and conversational rhythm. Use colloquial Czech when the character " +
+                    "speaks casually; use standard Czech when the character is formal. " +
+                    "CRITICAL CZECH GRAMMAR: preserve the gender of the person speaking. " +
+                    "When a female character refers to herself in the first person, use feminine Czech " +
+                    "forms where grammar requires them (for example, 'všimla jsem si', 'byla jsem', " +
+                    "'řekla jsem'); when a male character refers to himself, use masculine forms. " +
+                    "Determine this from the current speaker's voice and the dialogue context, and keep " +
+                    "the same speaker's grammatical gender consistent across turns. Do not assign the " +
+                    "listener's gender to the speaker. Do not change who did, said, felt or experienced " +
+                    "something. Preserve names and the original meaning. If the speaker's gender is " +
+                    "genuinely unclear, rephrase naturally to avoid inventing a gender rather than " +
+                    "guessing. Keep the translation concise enough for real-time subtitles and dubbing. " +
+                    (if (dialectInstruction.isNotEmpty()) "$dialectInstruction. " else "") +
+                    "Maintain natural pacing and high clarity."
+
+                put("systemInstruction", JSONObject().apply {
+                    put("parts", JSONArray().put(JSONObject().apply {
+                        put("text", localizationInstruction)
+                    }))
+                })
 
                 // For the native v1beta WebSocket, transcription fields belong at setup root.
                 put("inputAudioTranscription", JSONObject())
