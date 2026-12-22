@@ -30,12 +30,15 @@ class UserPreferencesRepository(private val context: Context) {
         const val MODE_AUDIO_ONLY = "AUDIO_ONLY"       // Voice dubbing only
         const val MODE_SUBTITLE_ONLY = "SUBTITLE_ONLY" // Live subtitles only (silent mode)
 
+        const val DEFAULT_VOICE = "Knox"
+
         val AVAILABLE_VOICES = listOf(
-            "Puck",    // Energetic & Friendly
-            "Charon",  // Deep & Resonant
-            "Aoede",   // Melodic & Warm
-            "Fenrir",  // Crisp & Authoritative
-            "Kore"     // Gentle & Calm
+            "Riko",  // Film: deep, confident and clear (male)
+            "Tova",  // Film: resonant and soothing (female)
+            "Mako",  // Game: energetic and expressive (male)
+            "Kira",  // Game: cool and confident (female)
+            "Knox",  // Universal: warm and conversational (male)
+            "Fola"   // Universal: clear and friendly (female)
         )
     }
 
@@ -48,13 +51,13 @@ class UserPreferencesRepository(private val context: Context) {
     val isDubbingMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_DUBBING_MUTED] ?: false }.distinctUntilChanged()
     val originalVolumeFlow: Flow<Float> = context.dataStore.data.map { it[ORIGINAL_VOLUME] ?: 0.30f }.distinctUntilChanged()
     val isOriginalMutedFlow: Flow<Boolean> = context.dataStore.data.map { it[IS_ORIGINAL_MUTED] ?: false }.distinctUntilChanged()
-    // Migrate the previous automatic-speaker mode to one stable male voice.
-    // Preserve a manually selected preset, but never let legacy AUTO trigger voice switching.
+    // Keep only the six supported VOXO voices. Migrate old saved presets and
+    // legacy AUTO values to the universal male voice without touching other settings.
     val voicePersonaFlow: Flow<String> = context.dataStore.data
         .map { prefs ->
             prefs[VOICE_PERSONA]
-                ?.takeIf { it.isNotBlank() && !it.equals("AUTO", ignoreCase = true) }
-                ?: "Charon"
+                ?.takeIf { it in AVAILABLE_VOICES }
+                ?: DEFAULT_VOICE
         }
         .distinctUntilChanged()
     val dubbingModeFlow: Flow<String> = context.dataStore.data.map { it[DUBBING_MODE] ?: MODE_HYBRID }.distinctUntilChanged()
