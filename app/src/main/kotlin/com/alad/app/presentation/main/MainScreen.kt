@@ -101,7 +101,10 @@ fun MainScreen(
                 borderAlpha = 0.35f
             ) {
                 Column(
-                    modifier = Modifier.padding(24.dp),
+                    modifier = Modifier
+                        .padding(24.dp)
+                        .heightIn(max = 600.dp)
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Box(
@@ -136,6 +139,26 @@ fun MainScreen(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = TextSecondary,
                             lineHeight = 22.sp
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = stringResource(R.string.how_to_title),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.help_content),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            color = TextSecondary,
+                            lineHeight = 20.sp
                         )
                     )
 
