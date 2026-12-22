@@ -59,7 +59,7 @@ class AudioDubbingForegroundService : Service() {
     private var mediaProjection: MediaProjection? = null
     private var audioCaptureManager: AudioCaptureManager? = null
     @Volatile private var audioPlayerManager: AudioPlayerManager? = null
-    private var webSocketManager: ALADWebSocketManager? = null
+    @Volatile private var webSocketManager: ALADWebSocketManager? = null
     private var settingsObservationJob: Job? = null
 
     override fun onCreate() {
