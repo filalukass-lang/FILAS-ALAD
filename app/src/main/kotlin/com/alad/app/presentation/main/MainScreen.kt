@@ -225,27 +225,28 @@ fun MainScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.06f))
+                                .size(50.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(Color(0xFF092747))
                                 .border(
                                     BorderStroke(
-                                        1.5.dp,
+                                        1.2.dp,
                                         Brush.linearGradient(
                                             listOf(
-                                                NeonCyan.copy(alpha = 0.85f),
-                                                NeonBlue.copy(alpha = 0.45f)
+                                                NeonCyan.copy(alpha = 0.72f),
+                                                Color.White.copy(alpha = 0.18f),
+                                                NeonBlue.copy(alpha = 0.42f)
                                             )
                                         )
                                     ),
-                                    shape = CircleShape
+                                    shape = RoundedCornerShape(15.dp)
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
                             Image(
                                 painter = painterResource(R.drawable.ic_voxo_launcher_foreground),
                                 contentDescription = stringResource(R.string.app_logo),
-                                modifier = Modifier.size(34.dp)
+                                modifier = Modifier.size(48.dp)
                             )
                         }
 
@@ -904,11 +905,32 @@ fun StartStopDubbingButton(
         label = "scale"
     )
 
-    val gradientColors = if (isConnected) {
-        listOf(NeonRose, NeonCoral, Color(0xFFE11D48))
-    } else {
-        listOf(NeonCyan, NeonBlue, NeonViolet)
-    }
+    val firstGradientColor by animateColorAsState(
+        targetValue = if (isConnected) NeonRose else NeonCyan,
+        animationSpec = tween(260),
+        label = "start_button_color_start"
+    )
+    val middleGradientColor by animateColorAsState(
+        targetValue = if (isConnected) NeonCoral else NeonBlue,
+        animationSpec = tween(260),
+        label = "start_button_color_middle"
+    )
+    val lastGradientColor by animateColorAsState(
+        targetValue = if (isConnected) Color(0xFFE11D48) else NeonViolet,
+        animationSpec = tween(260),
+        label = "start_button_color_end"
+    )
+    val gradientColors = listOf(firstGradientColor, middleGradientColor, lastGradientColor)
+    val shineTransition = rememberInfiniteTransition(label = "start_button_shine")
+    val shinePosition by shineTransition.animateFloat(
+        initialValue = -0.35f,
+        targetValue = 1.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(3200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "start_button_shine_position"
+    )
 
     Box(
         modifier = Modifier
@@ -941,6 +963,27 @@ fun StartStopDubbingButton(
             ),
         contentAlignment = Alignment.Center
     ) {
+        // A low-opacity diagonal sheen moves across the button without changing its hit area.
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stripeX = shinePosition * size.width
+            val stripeStart = Offset(stripeX - size.height, 0f)
+            val stripeEnd = Offset(stripeX + size.height, size.height)
+            drawLine(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.White.copy(alpha = 0.18f),
+                        Color.Transparent
+                    ),
+                    start = stripeStart,
+                    end = stripeEnd
+                ),
+                start = stripeStart,
+                end = stripeEnd,
+                strokeWidth = size.width * 0.16f
+            )
+        }
+
         // Specular top highlight line inside pill
         Box(
             modifier = Modifier
