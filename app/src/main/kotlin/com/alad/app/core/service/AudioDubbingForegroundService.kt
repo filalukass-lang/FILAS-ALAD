@@ -15,6 +15,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.alad.app.core.locale.AppLanguageManager
 import com.alad.app.core.audio.AudioCaptureManager
 import com.alad.app.core.audio.AudioPlayerManager
 import com.alad.app.core.audio.AudioUtils
@@ -341,8 +342,9 @@ class AudioDubbingForegroundService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = "Live Dubbing Service"
-            val descriptionText = "Capturing and streaming audio for dubbing"
+            val localizedContext = AppLanguageManager.wrap(this)
+            val name = localizedContext.getString(com.alad.app.R.string.notification_channel_name)
+            val descriptionText = localizedContext.getString(com.alad.app.R.string.notification_channel_description)
             val importance = NotificationManager.IMPORTANCE_LOW
             val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
                 description = descriptionText
@@ -368,13 +370,14 @@ class AudioDubbingForegroundService : Service() {
             this, 1, stopIntent, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
 
+        val localizedContext = AppLanguageManager.wrap(this)
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("VOXO Live Dubbing")
-            .setContentText("Connected and dubbing...")
+            .setContentTitle(localizedContext.getString(com.alad.app.R.string.notification_title))
+            .setContentText(localizedContext.getString(com.alad.app.R.string.notification_text))
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Disconnect", stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, localizedContext.getString(com.alad.app.R.string.notification_disconnect), stopPendingIntent)
             .setOngoing(true)
             .build()
         }
