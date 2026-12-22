@@ -31,7 +31,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private var isSetupComplete = false
 
     @Volatile
-    private var currentVoicePersona = "Charon"
+    private var currentVoicePersona = "Knox"
 
     @Volatile
     private var currentTargetLang = "cs"
@@ -70,13 +70,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         apiKey: String,
         sourceLang: String,
         targetLang: String,
-        voicePersona: String = "Charon",
+        voicePersona: String = "Knox",
         dubbingMode: String = "HYBRID",
         targetDialect: String = ""
     ) {
         currentApiKey = apiKey
         currentTargetLang = targetLang
-        currentVoicePersona = voicePersona.takeUnless { it.isBlank() || it.equals("AUTO", ignoreCase = true) } ?: "Charon"
+        currentVoicePersona = voicePersona.takeUnless { it.isBlank() || it.equals("AUTO", ignoreCase = true) } ?: "Knox"
         currentTargetDialect = targetDialect
 
         manuallyDisconnected = false
