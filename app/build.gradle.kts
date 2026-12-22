@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -22,7 +24,7 @@ val hasVoxoReleaseSigning = voxoKeystorePath.isNotBlank() &&
     voxoKeystorePassword.isNotBlank() &&
     voxoKeyAlias.isNotBlank() &&
     voxoKeyPassword.isNotBlank() &&
-    java.io.File(voxoKeystorePath).isFile
+    File(voxoKeystorePath).isFile
 
 android {
     namespace = "com.alad.app"
