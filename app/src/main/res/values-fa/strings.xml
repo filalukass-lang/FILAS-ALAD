@@ -29,12 +29,16 @@
     <string name="close">بستن</string>
 
     <string name="voice_persona">صدای گوینده هوش مصنوعی</string>
-    <string name="voice_persona_desc">لحن و کاراکتر صدای گوینده جمینای را انتخاب کنید</string>
-    <string name="voice_puck">پاک (Puck - پرانرژی و دوستانه)</string>
-    <string name="voice_charon">کارون (Charon - بم و عمیق)</string>
-    <string name="voice_aoede">آئوده (Aoede - آرام و ملایم)</string>
-    <string name="voice_fenrir">فنریر (Fenrir - رسمی و رسا)</string>
-    <string name="voice_kore">کوره (Kore - لطیف و دلنشین)</string>
+    <string name="voice_persona_desc">برای فیلم، بازی یا استفاده عمومی یک صدا انتخاب کنید.</string>
+    <string name="voice_category_film">فیلم</string>
+    <string name="voice_category_game">بازی</string>
+    <string name="voice_category_universal">عمومی</string>
+    <string name="voice_riko">Riko — صدای مردانه بم، مطمئن و شفاف</string>
+    <string name="voice_tova">Tova — صدای زنانه گرم و آرامش‌بخش</string>
+    <string name="voice_mako">Mako — صدای مردانه پرانرژی و پرتحرک</string>
+    <string name="voice_kira">Kira — صدای زنانه خونسرد و بااعتمادبه‌نفس</string>
+    <string name="voice_knox">Knox — صدای مردانه گرم و محاوره‌ای</string>
+    <string name="voice_fola">Fola — صدای زنانه واضح و دوستانه</string>
 
     <string name="dubbing_mode">حالت ترجمه و دوبله</string>
     <string name="mode_hybrid">صدا + زیرنویس زنده</string>
