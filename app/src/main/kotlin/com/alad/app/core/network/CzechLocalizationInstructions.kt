@@ -38,8 +38,8 @@ internal object CzechLocalizationInstructions {
         - Preserve each speaker's distinct personality in the wording even though
           the dubbed audio uses the selected, consistent voice preset. Do not make
           every character sound like the same generic narrator.
-        - Reflect whether a person is confident, shy, arrogant, awkward, sarcastic,
-          dry, playful, sarcastic, formal, warm, cold, childish, threatening,
+        - Reflect whether a person is confident, shy, arrogant, awkward, dry-witted,
+          playful, formal, warm, cold, childish, threatening,
           authoritative, flirtatious, nervous, exhausted, or genuinely emotional.
           Let the vocabulary, sentence length, directness, and level of formality
           express that character naturally.
