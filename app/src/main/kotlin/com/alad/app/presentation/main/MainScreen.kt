@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +40,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -170,28 +168,28 @@ fun MainScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.06f))
                                 .border(
                                     BorderStroke(
                                         1.5.dp,
                                         Brush.linearGradient(
                                             listOf(
-                                                NeonCyan.copy(alpha = 0.8f),
-                                                NeonPurple.copy(alpha = 0.5f)
+                                                NeonCyan.copy(alpha = 0.85f),
+                                                NeonBlue.copy(alpha = 0.45f)
                                             )
                                         )
                                     ),
-                                    shape = RoundedCornerShape(12.dp)
-                                )
-                                .padding(4.dp),
+                                    shape = CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Image(
-                                painter = painterResource(id = R.mipmap.ic_launcher),
-                                contentDescription = "ALAD Logo",
-                                modifier = Modifier.fillMaxSize()
+                            Icon(
+                                imageVector = Icons.Default.GraphicEq,
+                                contentDescription = "VOXO logo",
+                                tint = NeonCyan,
+                                modifier = Modifier.size(27.dp)
                             )
                         }
 
@@ -199,14 +197,14 @@ fun MainScreen(
 
                         Column {
                             Text(
-                                text = "ALAD",
+                                text = "VOXO",
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White,
                                 fontSize = 20.sp,
                                 letterSpacing = 1.sp
                             )
                             Text(
-                                text = "AI Live Audio Dubbing",
+                                text = "Live Audio Dubbing",
                                 color = NeonCyan.copy(alpha = 0.85f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
@@ -750,7 +748,7 @@ fun AnimatedWaveform(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(115.dp),
+            .height(160.dp),
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
