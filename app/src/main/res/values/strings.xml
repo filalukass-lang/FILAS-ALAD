@@ -29,7 +29,9 @@
     <string name="close">Close</string>
 
     <string name="voice_persona">AI Voice Persona</string>
-    <string name="voice_persona_desc">Choose the AI narrator voice for live speech synthesis</string>
+    <string name="voice_persona_desc">Automatic mirrors each original speaker. Choose a preset to use one voice for everyone.</string>
+    <string name="voice_auto">Automatic — match original speaker</string>
+    <string name="voice_auto_badge">MATCH</string>
     <string name="voice_puck">Puck (Energetic &amp; Friendly)</string>
     <string name="voice_charon">Charon (Deep &amp; Resonant)</string>
     <string name="voice_aoede">Aoede (Melodic &amp; Warm)</string>
