@@ -227,7 +227,7 @@ class AudioDubbingForegroundService : Service() {
                         }
                     }
 
-                    // 3. Real-time voice persona timbre shaping without dropping WebSocket
+                    // 3. Apply actual Gemini voice configuration when the user changes it.
                     launch {
                         repository.voicePersonaFlow.collect { newVoice ->
                             webSocketManager?.updateVoicePersona(newVoice)
