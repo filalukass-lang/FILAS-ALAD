@@ -3,6 +3,27 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// CI supplies a monotonically increasing versionCode for every generated build.
+// Local builds remain installable, but should use the CI release artifact for updates.
+val voxoVersionCode = System.getenv("VOXO_VERSION_CODE")?.toIntOrNull()
+    ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    ?: 5
+val voxoVersionName = System.getenv("VOXO_VERSION_NAME")
+    ?.takeIf { it.isNotBlank() }
+    ?: "1.2.1"
+
+// Release signing material is provided only through GitHub Actions secrets.
+// Never commit the keystore or its passwords to the repository.
+val voxoKeystorePath = System.getenv("VOXO_KEYSTORE_PATH").orEmpty()
+val voxoKeystorePassword = System.getenv("VOXO_KEYSTORE_PASSWORD").orEmpty()
+val voxoKeyAlias = System.getenv("VOXO_KEY_ALIAS").orEmpty()
+val voxoKeyPassword = System.getenv("VOXO_KEY_PASSWORD").orEmpty()
+val hasVoxoReleaseSigning = voxoKeystorePath.isNotBlank() &&
+    voxoKeystorePassword.isNotBlank() &&
+    voxoKeyAlias.isNotBlank() &&
+    voxoKeyPassword.isNotBlank() &&
+    java.io.File(voxoKeystorePath).isFile
+
 android {
     namespace = "com.alad.app"
     compileSdk = 34
@@ -11,8 +32,8 @@ android {
         applicationId = "com.alad.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = voxoVersionCode
+        versionName = voxoVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -22,25 +43,11 @@ android {
 
     signingConfigs {
         create("release") {
-            val releaseKeystore = rootProject.file("alad-release.jks")
-            val legacyKeystore = rootProject.file("alad-key.jks")
-            if (releaseKeystore.exists()) {
-                storeFile = releaseKeystore
-                storePassword = "alad123456"
-                keyAlias = "alad"
-                keyPassword = "alad123456"
-                enableV1Signing = true
-                enableV2Signing = true
-                enableV3Signing = true
-                enableV4Signing = true
-            } else if (legacyKeystore.exists()) {
-                storeFile = legacyKeystore
-                storePassword = project.findProperty("ALAD_STORE_PASSWORD")?.toString()
-                    ?: System.getenv("ALAD_STORE_PASSWORD") ?: ""
-                keyAlias = project.findProperty("ALAD_KEY_ALIAS")?.toString()
-                    ?: System.getenv("ALAD_KEY_ALIAS") ?: "key0"
-                keyPassword = project.findProperty("ALAD_KEY_PASSWORD")?.toString()
-                    ?: System.getenv("ALAD_KEY_PASSWORD") ?: ""
+            if (hasVoxoReleaseSigning) {
+                storeFile = file(voxoKeystorePath)
+                storePassword = voxoKeystorePassword
+                keyAlias = voxoKeyAlias
+                keyPassword = voxoKeyPassword
                 enableV1Signing = true
                 enableV2Signing = true
                 enableV3Signing = true
@@ -53,8 +60,7 @@ android {
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            val releaseKeystore = rootProject.file("alad-release.jks")
-            if (releaseKeystore.exists()) {
+            if (hasVoxoReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
