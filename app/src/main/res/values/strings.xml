@@ -29,16 +29,20 @@
     <string name="close">Close</string>
 
     <string name="voice_persona">AI Voice Persona</string>
-    <string name="voice_persona_desc">Choose a voice for film, games, or universal use.</string>
+    <string name="voice_persona_desc">Use the original speaker style (recommended) or choose a Gemini voice.</string>
+    <string name="voice_category_original">Original speaker</string>
     <string name="voice_category_film">Film</string>
     <string name="voice_category_game">Game</string>
     <string name="voice_category_universal">Universal</string>
-    <string name="voice_riko">Riko — Deep, confident and clear (Male)</string>
-    <string name="voice_tova">Tova — Resonant and soothing (Female)</string>
-    <string name="voice_mako">Mako — Energetic and expressive (Male)</string>
-    <string name="voice_kira">Kira — Cool and confident (Female)</string>
-    <string name="voice_knox">Knox — Warm and conversational (Male)</string>
-    <string name="voice_fola">Fola — Clear and friendly (Female)</string>
+    <string name="voice_auto">AUTO — Preserve the original speaker's vocal style where supported</string>
+    <string name="voice_recommended">RECOMMENDED</string>
+    <string name="voice_preset">GEMINI PRESET</string>
+    <string name="voice_charon">Charon — Informative and deep</string>
+    <string name="voice_aoede">Aoede — Light and expressive</string>
+    <string name="voice_fenrir">Fenrir — Energetic and strong</string>
+    <string name="voice_kore">Kore — Firm and clear</string>
+    <string name="voice_puck">Puck — Lively and upbeat</string>
+    <string name="voice_zephyr">Zephyr — Bright and clear</string>
 
     <string name="dubbing_mode">Dubbing Mode</string>
     <string name="mode_hybrid">Voice + Subtitles</string>
