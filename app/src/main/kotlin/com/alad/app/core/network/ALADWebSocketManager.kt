@@ -149,6 +149,19 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 }
             }
 
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (!isCurrent(webSocket)) return
+
+                synchronized(audioQueueLock) {
+                    isSetupComplete = false
+                }
+                Log.w(TAG, "Gemini Live socket closed: $code $reason")
+                if (!manuallyDisconnected && !reconnectScheduled) {
+                    onStatusChanged?.invoke("Gemini connection closed; reconnecting")
+                    scheduleReconnect(delayMs = 750L)
+                }
+            }
+
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 if (!isCurrent(webSocket)) return
 
@@ -254,17 +267,17 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     onTurnComplete?.invoke()
                 }
             } else if (json.has("setupComplete") || json.has("setup_complete")) {
-                val queuedAudio = synchronized(audioQueueLock) {
-                    isSetupComplete = true
-                    val queued = pendingAudio.toList()
+                synchronized(audioQueueLock) {
+                    // Flush queued audio before marking the queue available to new frames.
+                    // This preserves the original PCM order across a reconnect.
+                    pendingAudio.forEach { sendAudioNow(it) }
                     pendingAudio.clear()
-                    queued
+                    isSetupComplete = true
                 }
 
                 reconnectAttempts = 0
                 Log.d(TAG, "Gemini Setup Complete - Ready for audio streaming")
                 onStatusChanged?.invoke("Gemini Ready")
-                queuedAudio.forEach { sendAudioNow(it) }
             } else if (json.has("error")) {
                 val errMessage = json.optJSONObject("error")
                     ?.optString("message", "Unknown error")
