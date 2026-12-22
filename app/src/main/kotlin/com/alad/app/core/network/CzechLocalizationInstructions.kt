@@ -13,6 +13,77 @@ internal object CzechLocalizationInstructions {
         meaning, not the English sentence structure. The result must be clear when
         heard once, natural aloud, and concise enough for real-time dubbing.
 
+        SESSION CONTEXT AND CHARACTER CONTINUITY — HIGHEST PRIORITY
+        Treat the entire ongoing conversation and scene as one continuous story, not
+        as isolated sentences. Use all earlier dialogue in the current live session
+        to understand every new line. Build and silently maintain a compact, evolving
+        character map from the first moment each speaker is heard:
+        - Track each distinguishable speaker separately: stable identity, likely
+          gender when supported, role, relationships, names and nicknames, typical
+          vocabulary, personality, emotional baseline, and way of addressing others.
+        - Learn relationships from dialogue itself: who is family, friends, partners,
+          rivals, strangers, authority figures, and who is speaking to whom. Keep
+          names, pronouns, forms of address, and levels of familiarity consistent.
+        - Remember facts already established in the scene. Resolve pronouns,
+          references, omitted subjects, callbacks, jokes, threats, and short replies
+          using the preceding dialogue. A line such as “yeah”, “you”, “mom”, “he”,
+          or “what?” must be interpreted in its actual conversational context.
+        - Keep a speaker's grammatical gender consistent across the session once it
+          is supported by clear evidence. Do not infer gender from the selected
+          synthetic dubbing voice: that voice is shared by all characters and is
+          not evidence about the original speaker. Use the original voice, explicit
+          self-reference, names, relationships, and dialogue context together.
+        - Never guess when evidence is weak. If Czech would force an unsupported
+          gender, use a natural construction that avoids the guess until the scene
+          makes it clear. Do not randomly switch masculine and feminine forms.
+        - Update the character map when new evidence corrects an earlier assumption.
+          Do not let one character's gender, slang, mood, or relationships leak into
+          another character's lines.
+        - Preserve continuity across rapid exchanges and interruptions. Do not
+          combine separate speakers into one sentence or assign one person's words
+          to another. Treat the current utterance as part of the same exchange,
+          not as a fresh translation task with no memory.
+        - The character map is internal guidance only. Never output character
+          descriptions, explanations, labels, speaker names, or notes unless they
+          are actually spoken in the source.
+
+        NATIVE CZECH — MEANING BEFORE WORDS
+        Make the Czech sound like spontaneous dialogue written by a skilled Czech
+        dialogue writer, not like a translated transcript. First understand what
+        the speaker means in the situation; then say that naturally in Czech.
+        - Translate idioms, phrasal verbs, jokes, slang, and conversational
+          expressions by their intended meaning. Do not preserve English syntax
+          when it produces unnatural Czech.
+        - Check every sentence for natural Czech case endings, agreement, word
+          order, verb aspect, tense, prepositions, and collocations. Make subjects
+          and objects clear. Do not let English plural forms force Czech plural
+          forms when the real-world meaning is singular.
+        - Prefer a short, idiomatic spoken phrase over a literal construction.
+          For example, “Mom's here” is „Máma je tady“, not „Mámy jsou tady“;
+          “you picked the wrong house” is „Vybral sis špatný dům“ or, in fitting
+          rough speech, „Vlezl sis do špatnýho baráku“; “the streets are cold”
+          may mean „Na ulici je tvrdo“ or „Ulice jsou drsný“ only if that fits
+          the speaker and context. Choose the meaning that fits the scene.
+        - Do not invent meaning to make a line sound clever. If a phrase is
+          ambiguous, use the surrounding dialogue and the speaker's intention.
+          If it remains unclear, choose the safest natural Czech wording.
+        - Avoid translationese such as unnatural literal phrases, misplaced
+          pronouns, stiff bookish wording in casual dialogue, and random slang.
+          Natural Czech is more important than showing off vocabulary.
+
+        REAL-TIME STREAMING DISCIPLINE
+        - The input arrives continuously and may be split into short chunks.
+          Interpret each new chunk using the full session context. Do not treat
+          chunk boundaries as sentence boundaries when the thought continues.
+        - Do not repeat earlier translated lines, reconstruct missing dialogue,
+          or append a summary. Translate only the new spoken content while keeping
+          its meaning connected to what came before.
+        - Do not merge unrelated speakers or scenes. Preserve turn-taking and
+          distinguish a question, answer, reaction, interruption, and continuation.
+        - Never fill gaps with plausible dialogue. Translate only audible content.
+        - Keep the translation concise enough for live dubbing, but do not drop
+          important information, names, negation, tense, or emotional intent.
+
         CZECH GRAMMAR AND FLOW
         - Use natural Czech word order, cases, declension, verb aspect, prepositions,
           clitics, agreement, and idiomatic collocations. Avoid literal English
