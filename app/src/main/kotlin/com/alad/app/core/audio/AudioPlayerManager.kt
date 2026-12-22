@@ -29,6 +29,13 @@ class AudioPlayerManager(private val context: Context) {
     private var focusRequest: AudioFocusRequest? = null
     private val trackLock = Any()
 
+    @Volatile
+    private var hasAudioFocus = true
+
+    private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
+        handleAudioFocusChange(focusChange)
+    }
+
     private val playerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     // A real-time translator must not play minutes-old speech after an output stall.
     // Drop the oldest queued chunks when the device cannot keep up.
@@ -49,7 +56,10 @@ class AudioPlayerManager(private val context: Context) {
         private const val SAMPLE_RATE = 24000
         private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_OUT_MONO
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
-        private const val MAX_QUEUED_AUDIO_CHUNKS = 4
+        // Keep output latency bounded even when Gemini delivers a large audio part.
+        // Each queue item is 80ms of 24kHz mono PCM; ten items cap app-side backlog at 800ms.
+        private const val OUTPUT_FRAME_BYTES = 3_840
+        private const val MAX_QUEUED_AUDIO_CHUNKS = 10
         private const val WRITE_STALL_TIMEOUT_MS = 1200L
         private const val WRITE_RETRY_DELAY_MS = 5L
         private const val MIN_TRACK_BUFFER_BYTES = 4096
@@ -60,14 +70,6 @@ class AudioPlayerManager(private val context: Context) {
 
     @Volatile
     private var isDubbingMuted: Boolean = false
-
-    @Volatile
-    private var currentVoicePersona: String = "Knox"
-
-    fun setVoicePersona(persona: String) {
-        currentVoicePersona = persona
-        Log.d(TAG, "Active voice persona set to: $persona")
-    }
 
     @Synchronized
     fun start() {
@@ -88,17 +90,20 @@ class AudioPlayerManager(private val context: Context) {
             focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(audioAttributes)
                 .setAcceptsDelayedFocusGain(true)
-                .setOnAudioFocusChangeListener { }
+                .setOnAudioFocusChangeListener(focusChangeListener)
                 .build()
 
-            audioManager?.requestAudioFocus(focusRequest!!)
+            val focusResult = audioManager?.requestAudioFocus(focusRequest!!)
+                ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            hasAudioFocus = focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         } else {
             @Suppress("DEPRECATION")
-            audioManager?.requestAudioFocus(
-                { },
+            val focusResult = audioManager?.requestAudioFocus(
+                focusChangeListener,
                 AudioManager.STREAM_MUSIC,
                 AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
-            )
+            ) ?: AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            hasAudioFocus = focusResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         }
 
         synchronized(trackLock) {
@@ -107,7 +112,7 @@ class AudioPlayerManager(private val context: Context) {
 
         playbackJob = playerScope.launch {
             for (chunk in audioChannel) {
-                if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
+                if (!hasAudioFocus || isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
                     continue
                 }
 
@@ -120,6 +125,65 @@ class AudioPlayerManager(private val context: Context) {
                 } catch (e: Exception) {
                     Log.e(TAG, "Error preparing or writing audio chunk", e)
                 }
+            }
+        }
+    }
+
+    private fun handleAudioFocusChange(focusChange: Int) {
+        when (focusChange) {
+            AudioManager.AUDIOFOCUS_GAIN,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE,
+            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK -> {
+                hasAudioFocus = true
+                synchronized(trackLock) {
+                    try {
+                        val track = audioTrack ?: createAudioTrack()?.also { audioTrack = it }
+                        if (track != null && track.state == AudioTrack.STATE_INITIALIZED) {
+                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                                track.pause()
+                            }
+                            // The game may have been in the foreground while Android
+                            // withheld audio focus. Never play the buffered old dialogue later.
+                            track.flush()
+                            track.setVolume(if (isDubbingMuted) 0f else currentVolume)
+                            if (track.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                                track.play()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not resume live audio after focus gain", e)
+                    }
+                }
+                Log.i(TAG, "Audio focus regained; stale output buffer flushed")
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                synchronized(trackLock) {
+                    try {
+                        audioTrack?.setVolume(if (isDubbingMuted) 0f else currentVolume * 0.25f)
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not duck translated audio", e)
+                    }
+                }
+            }
+
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS -> {
+                hasAudioFocus = false
+                synchronized(trackLock) {
+                    try {
+                        audioTrack?.let { track ->
+                            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                                track.pause()
+                            }
+                            track.flush()
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not pause and flush translated audio on focus loss", e)
+                    }
+                }
+                Log.w(TAG, "Audio focus lost; live output is discarded until focus returns")
             }
         }
     }
@@ -159,7 +223,9 @@ class AudioPlayerManager(private val context: Context) {
                 null
             } else {
                 track.setVolume(if (isDubbingMuted) 0f else currentVolume)
-                track.play()
+                if (hasAudioFocus) {
+                    track.play()
+                }
                 track
             }
         } catch (e: Exception) {
@@ -214,7 +280,7 @@ class AudioPlayerManager(private val context: Context) {
         var lastProgressAt = SystemClock.elapsedRealtime()
         var recoveryAttempted = false
 
-        while (offset < data.size && playerScope.isActive) {
+        while (offset < data.size && playerScope.isActive && hasAudioFocus) {
             val written = try {
                 track.write(
                     data,
@@ -270,10 +336,21 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun playAudioData(data: ByteArray) {
-        if (!isStarted || data.isEmpty()) return
-        val result = audioChannel.trySend(data)
-        if (result.isFailure) {
-            Log.w(TAG, "Audio output queue is closed; dropping audio chunk")
+        if (!isStarted || !hasAudioFocus || data.size < 2) return
+
+        // Split model output into short aligned PCM frames. A single large model part
+        // must never occupy the player queue for several seconds.
+        val usableSize = data.size - (data.size % 2)
+        var offset = 0
+        while (offset < usableSize) {
+            val end = minOf(offset + OUTPUT_FRAME_BYTES, usableSize)
+            val frame = data.copyOfRange(offset, end)
+            val result = audioChannel.trySend(frame)
+            if (result.isFailure) {
+                Log.w(TAG, "Audio output queue is closed; dropping translated PCM frame")
+                return
+            }
+            offset = end
         }
     }
 
