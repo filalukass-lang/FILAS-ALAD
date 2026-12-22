@@ -366,13 +366,17 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 put("generationConfig", JSONObject().apply {
                     put("responseModalities", JSONArray().put("AUDIO"))
 
-                    put("speechConfig", JSONObject().apply {
-                        put("voiceConfig", JSONObject().apply {
-                            put("prebuiltVoiceConfig", JSONObject().apply {
-                                put("voiceName", voicePersona)
+                    // Gemini 4 mirrors each speaker's original tone, pitch and pacing
+                    // when speechConfig is omitted. A preset voice forces one voice for everyone.
+                    if (!voicePersona.equals("AUTO", ignoreCase = true)) {
+                        put("speechConfig", JSONObject().apply {
+                            put("voiceConfig", JSONObject().apply {
+                                put("prebuiltVoiceConfig", JSONObject().apply {
+                                    put("voiceName", voicePersona)
+                                })
                             })
                         })
-                    })
+                    }
 
                     put("translationConfig", JSONObject().apply {
                         put("targetLanguageCode", targetLangCode)
@@ -380,27 +384,55 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     })
                 })
 
-                // Always provide Czech localization guidance, even when no dialect is selected.
-                // This is especially important for grammatical gender in first-person speech.
+                // Gemini accepts translation-focused system guidance only at session setup.
+                // Keep language-specific instructions aligned with the selected target language.
+                val baseTranslationInstruction =
+                    "You are a professional real-time interpreter. Translate the spoken content faithfully " +
+                    "into the selected target language. Preserve meaning, speaker intent, names, facts, " +
+                    "emotion, humor, sarcasm and conversational rhythm. Do not summarize, explain, add " +
+                    "information, or translate word-for-word. Rebuild sentence structure naturally for " +
+                    "a native speaker. Keep wording concise for live dubbing without dropping meaning. " +
+                    "Distinguish speakers from the audio and context; preserve who is speaking, who is " +
+                    "being addressed, singular/plural address, and each speaker's identity consistently. " +
+                    "Use natural spoken register appropriate to the scene, not forced slang."
+
+                val czechLocalizationInstruction = if (targetLangCode == "cs") {
+                    " Output must sound like contemporary native Czech, not translated English. Use natural " +
+                    "Czech word order, idioms, declension, aspect, prepositions and correct agreement. " +
+                    "Prefer a natural Czech phrase over an English calque. Match the source's level of " +
+                    "formality and intensity: colloquial Czech for casual conversation, proper standard " +
+                    "Czech for formal speech, and believable Czech slang for slang or trash talk without " +
+                    "overdoing it. Preserve profanity and emotional force at roughly the same level. " +
+                    "CZECH GENDER AGREEMENT: infer the current speaker's gender from clear voice and context, " +
+                    "and keep it consistent. A woman speaking about herself uses feminine forms where " +
+                    "Czech grammar requires them (for example 'všimla jsem si', 'byla jsem', 'řekla jsem'); " +
+                    "a man uses masculine forms ('všiml jsem si', 'byl jsem', 'řekl jsem'). Apply correct " +
+                    "gender and number to references to other people too. Never swap who did or experienced " +
+                    "something. Preserve the addressee and whether the speaker is talking to a man, woman " +
+                    "or group. If gender is genuinely unclear, rephrase naturally instead of guessing. " +
+                    "For excited sports commentary, use energetic, concise Czech phrasing that sounds like " +
+                    "a real Czech commentator, without inventing calls or outcomes. " +
+                    "If the audio clearly concerns UFC, MMA or combat sports, use established Czech fight " +
+                    "commentary terminology contextually: takedown = strh; single-leg/double-leg = strh za " +
+                    "jednu/obě nohy; clinch = klinč; ground-and-pound = údery na zemi; submission = submise " +
+                    "or a context-appropriate attempt to finish; tap out = odklepat / vzdát se; armbar = " +
+                    "páka na loket; rear-naked choke = škrcení zezadu; guillotine = gilotina; triangle " +
+                    "choke = triangl / trojúhelníkové škrcení; knockout/KO = knockout; TKO = technický " +
+                    "knockout; southpaw = levák / postoj leváka; orthodox stance = klasický postoj; " +
+                    "leg kick = kop na nohu; body shot = úder na tělo; octagon = oktagon; round = kolo; " +
+                    "walkout = nástup; corner = roh; title fight = titulový zápas; pound-for-pound = " +
+                    "žebříček napříč váhami. This is a contextual glossary, not a rigid word-for-word " +
+                    "replacement list: choose the Czech term that accurately describes the action. " +
+                    "Keep fighter names, nicknames, UFC and organization names unchanged. Do not invent " +
+                    "fighter names, statistics, strikes, submissions or results."
+                } else {
+                    ""
+                }
+
                 val localizationInstruction =
-                    "You are a professional real-time dialogue translator and voice dubber. " +
-                    "Translate the meaning and intent faithfully into natural, idiomatic spoken Czech, " +
-                    "as a native Czech speaker would actually say it. Do not translate word-for-word. " +
-                    "Preserve each character's personality, emotion, register, humor, sarcasm, " +
-                    "relationships and conversational rhythm. Use colloquial Czech when the character " +
-                    "speaks casually; use standard Czech when the character is formal. " +
-                    "CRITICAL CZECH GRAMMAR: preserve the gender of the person speaking. " +
-                    "When a female character refers to herself in the first person, use feminine Czech " +
-                    "forms where grammar requires them (for example, 'všimla jsem si', 'byla jsem', " +
-                    "'řekla jsem'); when a male character refers to himself, use masculine forms. " +
-                    "Determine this from the current speaker's voice and the dialogue context, and keep " +
-                    "the same speaker's grammatical gender consistent across turns. Do not assign the " +
-                    "listener's gender to the speaker. Do not change who did, said, felt or experienced " +
-                    "something. Preserve names and the original meaning. If the speaker's gender is " +
-                    "genuinely unclear, rephrase naturally to avoid inventing a gender rather than " +
-                    "guessing. Keep the translation concise enough for real-time subtitles and dubbing. " +
-                    (if (dialectInstruction.isNotEmpty()) "$dialectInstruction. " else "") +
-                    "Maintain natural pacing and high clarity."
+                    baseTranslationInstruction + czechLocalizationInstruction +
+                    (if (dialectInstruction.isNotEmpty()) " $dialectInstruction." else "") +
+                    " Maintain clear, natural pacing and high intelligibility."
 
                 put("systemInstruction", JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().apply {
