@@ -634,7 +634,7 @@ fun MainScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isOriginalMuted) "MUTED" else "${(originalVol * 100).toInt()}%",
+                                    text = if (isOriginalMuted) stringResource(R.string.muted) else "${(originalVol * 100).toInt()}%",
                                     color = if (isOriginalMuted) NeonCoral else NeonPurple,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
