@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 class AudioDubbingForegroundService : Service() {
 
@@ -186,10 +187,10 @@ class AudioDubbingForegroundService : Service() {
                     DubbingSessionRepository.onTurnComplete()
                 }
 
-                var activeDubbingMode = dubbingMode
+                val activeDubbingMode = AtomicReference(dubbingMode)
 
                 webSocketManager?.onBinaryMessageReceived = { audioChunk ->
-                    if (activeDubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
+                    if (activeDubbingMode.get() != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                         audioPlayerManager?.playAudioData(audioChunk)
                     }
                 }
@@ -238,7 +239,7 @@ class AudioDubbingForegroundService : Service() {
                     // and release it when switching back to subtitle-only.
                     launch {
                         repository.dubbingModeFlow.collect { newMode ->
-                            activeDubbingMode = newMode
+                            activeDubbingMode.set(newMode)
 
                             if (newMode == UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                                 audioPlayerManager?.stop()
