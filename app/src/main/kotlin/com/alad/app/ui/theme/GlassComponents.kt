@@ -1,11 +1,14 @@
 package com.alad.app.ui.theme
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -29,10 +33,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * Full-screen smooth obsidian liquid background container without any hard-edge circular discs.
- * Provides deep space aesthetic with pure smooth gradients.
+ * Slow, low-contrast aurora motion over the original deep-blue palette.
+ * Drawn on one Canvas so it stays lightweight and never intercepts touches.
  */
 @Composable
 fun AmbientBackground(
@@ -46,19 +52,77 @@ fun AmbientBackground(
             Color(0xFF062642)
         )
     )
+    val motion = rememberInfiniteTransition(label = "voxo_ambient_motion")
+    val phase by motion.animateFloat(
+        initialValue = 0f,
+        targetValue = (Math.PI * 2.0).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(28000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ambient_phase"
+    )
+    val secondaryPhase by motion.animateFloat(
+        initialValue = (Math.PI * 2.0).toFloat(),
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(36000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ambient_secondary_phase"
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(bgBrush)
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val radius = size.maxDimension * 0.78f
+            val p1 = phase.toDouble()
+            val p2 = secondaryPhase.toDouble()
+            val firstCenter = Offset(
+                x = size.width * (0.18f + 0.10f * sin(p1).toFloat()),
+                y = size.height * (0.18f + 0.07f * cos(p1 * 0.8).toFloat())
+            )
+            val secondCenter = Offset(
+                x = size.width * (0.84f + 0.10f * cos(p2).toFloat()),
+                y = size.height * (0.72f + 0.10f * sin(p2 * 0.75).toFloat())
+            )
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF42C6EA).copy(alpha = 0.18f),
+                        Color(0xFF1883B4).copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    center = firstCenter,
+                    radius = radius
+                ),
+                radius = radius,
+                center = firstCenter
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF477FE8).copy(alpha = 0.15f),
+                        Color(0xFF294F9B).copy(alpha = 0.06f),
+                        Color.Transparent
+                    ),
+                    center = secondCenter,
+                    radius = radius
+                ),
+                radius = radius,
+                center = secondCenter
+            )
+        }
         content()
     }
 }
 
 /**
- * High-end Liquid Glass container (matching Figma Liquid Glass UI / VisionOS style)
- * with frosted translucent surface, specular top highlight reflection, and glossy border.
+ * Liquid-glass surface with a restrained press response for tappable cards.
  */
 @Composable
 fun GlassCard(
@@ -70,39 +134,65 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    // Multi-stop liquid glass surface reflection
-    val glassBrush = Brush.verticalGradient(
-        colors = listOf(
-            backgroundColor.copy(alpha = 0.85f),
-            backgroundColor.copy(alpha = 0.50f)
-        )
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressed = onClick != null && isPressed
+
+    val pressProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = tween(150),
+        label = "glass_card_press"
+    )
+    val cardScale by animateFloatAsState(
+        targetValue = if (pressed) 0.988f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "glass_card_scale"
+    )
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (pressed) NeonCyan else borderColor,
+        animationSpec = tween(170),
+        label = "glass_card_border"
+    )
+    val animatedSurfaceColor by animateColorAsState(
+        targetValue = if (pressed) Color(0xFF174766) else backgroundColor,
+        animationSpec = tween(170),
+        label = "glass_card_surface"
     )
 
-    // Specular liquid reflection border: bright specular reflection at top-left, fading gracefully
+    val glassBrush = Brush.verticalGradient(
+        colors = listOf(
+            animatedSurfaceColor.copy(alpha = 0.88f),
+            animatedSurfaceColor.copy(alpha = 0.52f)
+        )
+    )
+    val activeBorderAlpha = (borderAlpha + 0.20f * pressProgress).coerceIn(0f, 0.88f)
     val borderBrush = Brush.linearGradient(
         colors = listOf(
-            borderColor.copy(alpha = borderAlpha),
-            NeonCyan.copy(alpha = borderAlpha * 0.45f),
-            borderColor.copy(alpha = borderAlpha * 0.12f)
+            animatedBorderColor.copy(alpha = activeBorderAlpha),
+            NeonCyan.copy(alpha = activeBorderAlpha * 0.48f),
+            borderColor.copy(alpha = activeBorderAlpha * 0.12f)
         ),
         start = Offset(0f, 0f),
         end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
     )
-
     val clickableModifier = if (onClick != null) {
-        Modifier.clickable(onClick = onClick)
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
     } else {
         Modifier
     }
 
     Box(
         modifier = modifier
+            .scale(cardScale)
             .clip(shape)
             .then(clickableModifier)
             .background(glassBrush)
             .border(BorderStroke(1.2.dp, borderBrush), shape = shape)
     ) {
-        // Specular inner top sheen bar (giving the physical look of liquid glass)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -111,7 +201,7 @@ fun GlassCard(
                     Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.White.copy(alpha = 0.40f),
+                            Color.White.copy(alpha = 0.40f + 0.22f * pressProgress),
                             Color.Transparent
                         )
                     )
@@ -122,7 +212,7 @@ fun GlassCard(
 }
 
 /**
- * Liquid Glass Pill container for interactive pill rows and capsules.
+ * Selectable glass pill with a short scale and color flash on touch.
  */
 @Composable
 fun LiquidGlassPill(
@@ -132,42 +222,50 @@ fun LiquidGlassPill(
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(20.dp)
-    val pillBg = if (isSelected) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (onClick != null && isPressed) 1f else 0f,
+        animationSpec = tween(130),
+        label = "glass_pill_press"
+    )
+    val pillScale by animateFloatAsState(
+        targetValue = if (onClick != null && isPressed) 0.97f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "glass_pill_scale"
+    )
+    val accent = if (isSelected || pressProgress > 0f) NeonCyan else Color.White
+    val pillBg = if (isSelected || pressProgress > 0f) {
         Brush.horizontalGradient(
             listOf(
-                NeonCyan.copy(alpha = 0.22f),
-                NeonBlue.copy(alpha = 0.12f)
+                NeonCyan.copy(alpha = 0.22f + 0.10f * pressProgress),
+                NeonBlue.copy(alpha = 0.12f + 0.08f * pressProgress)
             )
         )
     } else {
         Brush.horizontalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.03f)
-            )
+            listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.03f))
         )
     }
-
-    val borderBrush = if (isSelected) {
-        Brush.horizontalGradient(
-            listOf(
-                NeonCyan.copy(alpha = 0.8f),
-                NeonBlue.copy(alpha = 0.4f)
-            )
+    val borderBrush = Brush.horizontalGradient(
+        listOf(
+            accent.copy(alpha = if (isSelected) 0.8f else 0.22f + 0.48f * pressProgress),
+            NeonBlue.copy(alpha = if (isSelected) 0.4f else 0.06f + 0.24f * pressProgress)
+        )
+    )
+    val clickableModifier = if (onClick != null) {
+        Modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
         )
     } else {
-        Brush.horizontalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.18f),
-                Color.White.copy(alpha = 0.06f)
-            )
-        )
+        Modifier
     }
-
-    val clickableModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     Box(
         modifier = modifier
+            .scale(pillScale)
             .clip(shape)
             .then(clickableModifier)
             .background(pillBg)
@@ -178,7 +276,7 @@ fun LiquidGlassPill(
 }
 
 /**
- * Glassmorphic circular icon button with frosted backdrop and neon tint.
+ * Glassmorphic circular icon button with a visible cyan press flash.
  */
 @Composable
 fun GlassIconButton(
@@ -189,15 +287,34 @@ fun GlassIconButton(
     tint: Color = TextPrimary,
     size: Dp = 44.dp
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = tween(120),
+        label = "glass_icon_press"
+    )
+    val buttonScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.91f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "glass_icon_scale"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isPressed) NeonCyan else tint,
+        animationSpec = tween(120),
+        label = "glass_icon_tint"
+    )
+
     Box(
         modifier = modifier
             .size(size)
+            .scale(buttonScale)
             .clip(CircleShape)
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color.White.copy(alpha = 0.12f),
-                        Color.White.copy(alpha = 0.04f)
+                        Color.White.copy(alpha = 0.12f + 0.12f * pressProgress),
+                        NeonCyan.copy(alpha = 0.04f + 0.18f * pressProgress)
                     )
                 )
             )
@@ -206,20 +323,24 @@ fun GlassIconButton(
                     1.dp,
                     Brush.linearGradient(
                         listOf(
-                            Color.White.copy(alpha = 0.35f),
-                            Color.White.copy(alpha = 0.05f)
+                            Color.White.copy(alpha = 0.35f + 0.45f * pressProgress),
+                            NeonCyan.copy(alpha = 0.05f + 0.58f * pressProgress)
                         )
                     )
                 ),
                 shape = CircleShape
             )
-            .clickable(onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = tint,
+            tint = iconTint,
             modifier = Modifier.size(size * 0.5f)
         )
     }
