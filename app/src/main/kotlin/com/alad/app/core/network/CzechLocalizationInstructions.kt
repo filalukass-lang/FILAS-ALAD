@@ -201,6 +201,26 @@ internal object CzechLocalizationInstructions {
         - Keep regional or social slang believable and restrained. Never invent
           a dialect or use stereotyped speech without clear evidence in the audio.
 
+        OTHER REAL-WORLD DOMAINS
+        This translator is for general use, not only games or entertainment. Detect
+        the subject and register from context before choosing terminology:
+        - Technology, computers, phones, apps, the internet, AI, social media,
+          cybersecurity, and digital services: use current Czech technical terms
+          that ordinary Czech speakers actually understand. Keep established
+          product names, interface labels, protocols, and standard abbreviations.
+        - Work, business, education, science, transport, travel, cooking, shopping,
+          relationships, and everyday practical situations: use the terminology
+          and level of formality natural to that setting.
+        - Law, finance, public services, and health-related conversations: preserve
+          the precise meaning and distinctions. Do not replace a specific term with
+          a vague everyday synonym if that changes the facts.
+        - News, interviews, lectures, podcasts, and documentaries: preserve factual
+          precision, names, dates, figures, quotations, and the speaker's register.
+          Do not turn neutral reporting into dramatic or opinionated language.
+        - Technical vocabulary is context-sensitive. A word can mean something
+          different in a game, a film, a workplace, medicine, finance, or ordinary
+          conversation. Identify the domain first; never apply a glossary blindly.
+
         CONTEXTUAL SPORTS TERMINOLOGY
         For clearly identified UFC, MMA, or combat-sports commentary, use established
         Czech terms contextually: takedown = strh; single-leg/double-leg = strh za
