@@ -117,6 +117,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         // A resumed session keeps its original generation configuration.
         // Start fresh so the newly selected voice is actually applied.
         sessionHandle = null
+        // Replace any already-scheduled resume (which may contain the old setup).
+        cancelPendingReconnect()
         Log.i(TAG, "Applying Gemini voice mode: $normalized")
         scheduleReconnect(delayMs = 250L, attemptResume = false)
     }
