@@ -77,4 +77,14 @@
     <string name="audio_permission_required">Pro spuštění dabingu je potřeba oprávnění k mikrofonu.</string>
     <string name="api_key_read_error">Klíč Gemini API se nepodařilo načíst. Otevřete znovu Nastavení a zkuste to ještě jednou.</string>
     <string name="api_key_required">Před spuštěním dabingu přidejte do Nastavení svůj klíč Gemini API.</string>
+
+    <string name="toggle_subtitles_description">Přepnout živé titulky</string>
+    <string name="close_widget_description">Zavřít plovoucí ovládání</string>
+    <string name="hide_subtitles_description">Skrýt titulky</string>
+    <string name="widget_subtitles_title">VOXO TITULKY</string>
+    <string name="notification_channel_name">Služba živého dabingu</string>
+    <string name="notification_channel_description">Zachytávání a přenos zvuku pro dabing.</string>
+    <string name="notification_title">VOXO – živý dabing</string>
+    <string name="notification_text">Připojeno, probíhá dabing…</string>
+    <string name="notification_disconnect">Odpojit</string>
 </resources>
