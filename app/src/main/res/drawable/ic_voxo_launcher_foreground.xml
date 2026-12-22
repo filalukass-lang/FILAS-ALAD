@@ -4,35 +4,40 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Curved cyan accent from the right edge of the supplied VOXO mark. -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M30,23 C40,9 68,9 78,23 C90,40 88,68 72,82 C58,94 42,94 28,82 C12,68 10,40 30,23 Z"
-        android:strokeColor="#39769A"
-        android:strokeWidth="1.2" />
+        android:pathData="M91,12 C99,28 102,47 99,65 C96,83 83,96 64,103"
+        android:strokeColor="#328BB5"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round" />
+
+    <!-- The central V, kept broad and high-contrast for launcher-size legibility. -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M24,20 L48,78 C50,84 58,84 60,78 L84,20"
-        android:strokeColor="#F0F8FC"
-        android:strokeWidth="5.2"
+        android:pathData="M22,18 L44,76 C47,85 61,85 64,76 L86,18"
+        android:strokeColor="#F4FAFF"
+        android:strokeWidth="7.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
+
+    <!-- Main flowing audio wave. -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M5,54 C13,54 14,40 22,40 C30,40 30,68 38,68 C46,68 46,40 54,40 C62,40 62,68 70,68 C78,68 79,54 103,54"
-        android:strokeColor="#B9DDED"
-        android:strokeWidth="2"
-        android:strokeLineCap="round" />
+        android:pathData="M8,48 C16,47 18,34 25,35 C33,36 33,65 42,65 C50,65 50,35 58,35 C66,35 66,65 75,65 C83,65 86,55 100,49"
+        android:strokeColor="#BDE7FA"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Fine secondary echo line visible in the original artwork. -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M5,54 C13,54 14,46 22,46 C30,46 30,62 38,62 C46,62 46,46 54,46 C62,46 62,62 70,62 C78,62 79,54 103,54"
-        android:strokeColor="#8BBBD2"
-        android:strokeAlpha="0.75"
-        android:strokeWidth="1.1"
-        android:strokeLineCap="round" />
-    <path
-        android:fillColor="#D8EEF7"
-        android:pathData="M20,29 m-1.6,0 a1.6,1.6 0,1 0,3.2 0 a1.6,1.6 0,1 0,-3.2 0" />
-    <path
-        android:fillColor="#D8EEF7"
-        android:pathData="M88,34 m-1.4,0 a1.4,1.4 0,1 0,2.8 0 a1.4,1.4 0,1 0,-2.8 0" />
+        android:pathData="M8,50 C16,49 18,42 25,43 C33,44 33,60 42,60 C50,60 50,42 58,42 C66,42 66,60 75,60 C83,60 86,53 100,51"
+        android:strokeColor="#5EADD1"
+        android:strokeAlpha="0.88"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>
