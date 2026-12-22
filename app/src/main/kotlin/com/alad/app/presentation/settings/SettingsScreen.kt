@@ -1,5 +1,6 @@
 package com.alad.app.presentation.settings
 
+import android.app.Activity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +30,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.alad.app.R
+import com.alad.app.core.locale.AppLanguageManager
 import com.alad.app.data.repository.UserPreferencesRepository
 import com.alad.app.ui.theme.*
 import kotlinx.coroutines.launch
@@ -47,6 +49,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
     var apiKeyVisible by remember { mutableStateOf(false) }
+    var selectedAppLanguage by remember { mutableStateOf(AppLanguageManager.currentLanguage(context)) }
 
     AmbientBackground {
         Scaffold(
@@ -60,7 +63,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 ) {
                     GlassIconButton(
                         icon = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.back),
                         onClick = onBack,
                         tint = Color.White
                     )
@@ -87,6 +90,71 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                // App interface language (separate from the dubbing target language).
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    borderColor = NeonCyan,
+                    borderAlpha = 0.25f
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = stringResource(R.string.app_language),
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 16.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.app_language_description),
+                            color = TextSecondary,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            listOf(
+                                AppLanguageManager.ENGLISH to R.string.language_english,
+                                AppLanguageManager.CZECH to R.string.language_czech
+                            ).forEach { (languageCode, labelRes) ->
+                                val selected = selectedAppLanguage == languageCode
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) NeonCyan.copy(alpha = 0.16f)
+                                            else Color.White.copy(alpha = 0.04f)
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (selected) NeonCyan else Color.White.copy(alpha = 0.12f),
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable {
+                                            if (selectedAppLanguage != languageCode) {
+                                                selectedAppLanguage = languageCode
+                                                AppLanguageManager.setLanguage(context, languageCode)
+                                                (context as? Activity)?.recreate()
+                                            }
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 13.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        color = if (selected) NeonCyan else Color.White,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        fontSize = 14.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 1. API Key Configuration
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -125,7 +193,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                                     fontSize = 16.sp
                                 )
                                 Text(
-                                    text = "Google AI Studio Live API",
+                                    text = stringResource(R.string.api_key_provider),
                                     color = TextSecondary,
                                     fontSize = 12.sp
                                 )
@@ -268,16 +336,16 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
 
                         val voiceGroups = listOf(
                             stringResource(R.string.voice_category_film) to listOf(
-                                Triple("Riko", stringResource(R.string.voice_riko), "MALE"),
-                                Triple("Tova", stringResource(R.string.voice_tova), "FEMALE")
+                                Triple("Riko", stringResource(R.string.voice_riko), stringResource(R.string.voice_gender_male)),
+                                Triple("Tova", stringResource(R.string.voice_tova), stringResource(R.string.voice_gender_female))
                             ),
                             stringResource(R.string.voice_category_game) to listOf(
-                                Triple("Mako", stringResource(R.string.voice_mako), "MALE"),
-                                Triple("Kira", stringResource(R.string.voice_kira), "FEMALE")
+                                Triple("Mako", stringResource(R.string.voice_mako), stringResource(R.string.voice_gender_male)),
+                                Triple("Kira", stringResource(R.string.voice_kira), stringResource(R.string.voice_gender_female))
                             ),
                             stringResource(R.string.voice_category_universal) to listOf(
-                                Triple("Knox", stringResource(R.string.voice_knox), "MALE"),
-                                Triple("Fola", stringResource(R.string.voice_fola), "FEMALE")
+                                Triple("Knox", stringResource(R.string.voice_knox), stringResource(R.string.voice_gender_male)),
+                                Triple("Fola", stringResource(R.string.voice_fola), stringResource(R.string.voice_gender_female))
                             )
                         )
 
@@ -432,7 +500,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                                     fontSize = 16.sp
                                 )
                                 Text(
-                                    text = "Choose audio, subtitles, or both",
+                                    text = stringResource(R.string.dubbing_mode_description),
                                     color = TextSecondary,
                                     fontSize = 12.sp
                                 )
