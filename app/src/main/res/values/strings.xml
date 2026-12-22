@@ -82,4 +82,14 @@
     <string name="audio_permission_required">Microphone permission is required to start dubbing.</string>
     <string name="api_key_read_error">Could not read the Gemini API key. Reopen Settings and try again.</string>
     <string name="api_key_required">Add your Gemini API key in Settings before starting dubbing.</string>
+
+    <string name="toggle_subtitles_description">Toggle live subtitles</string>
+    <string name="close_widget_description">Close floating widget</string>
+    <string name="hide_subtitles_description">Hide subtitles</string>
+    <string name="widget_subtitles_title">VOXO SUBTITLES</string>
+    <string name="notification_channel_name">Live Dubbing Service</string>
+    <string name="notification_channel_description">Capturing and streaming audio for dubbing.</string>
+    <string name="notification_title">VOXO Live Dubbing</string>
+    <string name="notification_text">Connected and dubbing…</string>
+    <string name="notification_disconnect">Disconnect</string>
 </resources>
