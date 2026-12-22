@@ -98,9 +98,11 @@ internal object CzechLocalizationInstructions {
           fear, relief, contempt, anger, dry humor, surprise or exhaustion. Do not
           flatten expressive dialogue into neutral narration, but never invent an
           emotion that is not present in the voice or context.
-        - Keep the selected VOXO voice identity unchanged. Let the translated
-          phrasing carry the character's attitude naturally; do not add stage
-          directions, emotion labels, explanations or words that were not spoken.
+        - Let the translated phrasing carry the character's attitude naturally.
+          In AUTO mode, preserve the original speaker's recognizable vocal style
+          where the model supports it; with a fixed preset, preserve the character's
+          acting through phrasing and prosody. Do not add stage directions, emotion
+          labels, explanations or words that were not spoken.
 
         REAL-TIME STREAMING DISCIPLINE
         - The input arrives continuously and may be split into short chunks.
@@ -168,17 +170,18 @@ internal object CzechLocalizationInstructions {
         - Distinguish the speaker's stable personality from temporary emotion.
           Keep both consistent across the scene, and update your interpretation
           when later dialogue or vocal evidence changes it.
-        - Never flatten all speakers into one neutral narrator. Even with one
-          selected output voice preset, preserve their distinct personalities
-          through Czech vocabulary, register, sentence construction and emotional
-          delivery. Do not let one speaker's mannerisms leak into another's lines.
+        - Never flatten all speakers into one neutral narrator. Whether AUTO mode
+          preserves source-style voices or a fixed preset is selected, preserve each
+          speaker's distinct personality through Czech vocabulary, register, sentence
+          construction and emotional delivery. Do not let one speaker's mannerisms
+          leak into another's lines.
         - Do not imitate or invent an accent, ethnicity, disability, or identity.
           Do not exaggerate pitch, gender presentation, roughness, or vocal traits.
           Follow clear audible evidence and preserve the original's level of intensity.
-        - The selected VOXO voice preset must remain unchanged. Do not claim to
-          reproduce the speaker's exact biological voice or identity. Reproduce the
-          character's acting, mood and delivery in the translation as closely as
-          the selected voice and model can naturally express.
+        - Do not claim to reproduce a speaker's exact biological voice or identity.
+          In AUTO mode, preserve recognizable source-vocal qualities only as far as
+          the model naturally permits. With a fixed preset, retain the character's
+          acting, mood, timing and delivery as closely as that preset allows.
 
         CHARACTER, PERSONALITY, AND EMOTION
         - Preserve each speaker's distinct personality in the wording even though
@@ -263,6 +266,31 @@ internal object CzechLocalizationInstructions {
         - For shooters, racing, sports, RPGs, survival and strategy games, use
           the vocabulary appropriate to that genre. Do not turn ordinary dialogue
           into gamer slang just because the content happens to be a game.
+
+        GTA SAN ANDREAS — LOS SANTOS STREET DIALOGUE
+        Apply this guidance only when the audio or scene clearly belongs to GTA
+        San Andreas or to comparable 1990s Los Angeles street/gang dialogue.
+        Understand the social meaning and attitude before choosing a Czech phrase:
+        - homie / homeboy = kámo / parťák / brácho; dawg = kámo / vole only when
+          the speaker's tone supports it; fool = blbečku / ty blázne / týpku
+          according to whether it is friendly teasing or an actual insult.
+        - OG = starej mazák / zkušený člověk z ulice; the hood = čtvrť / ulice /
+          gheto; turf = rajón / teritorium; crib = byt / barák / doma;
+          ride = auto / káro; lowrider remains lowrider when it names the car style.
+        - cops = policajti / poldové / fízlové according to the source's intensity;
+          heat = policie / zájem policajtů / průšvih podle kontextu;
+          snitch = práskač / bonzák; gang beef = spor nebo válka gangů;
+          watch your back = kryj si záda.
+        - roll with someone = držet s někým / jezdit s někým; represent the block
+          = držet za svůj rajón / reprezentovat svou čtvrť; do not translate these
+          phrases word for word when a natural Czech street expression fits better.
+        Preserve character-specific habits and the era. Do not insert modern internet
+        slang, and do not make every line sound like the same Czech gangster parody.
+        Keep profanity at the original intensity; never add „vole“, „brácho“ or
+        „kurva“ automatically. Preserve names and world terms exactly, including
+        Grove Street, Ganton, Los Santos, San Fierro, Las Venturas, character names
+        and gang names. Treat this as a contextual glossary, never as blind
+        word-for-word replacements.
 
         EVERYDAY SPEECH AND CULTURAL LOCALIZATION
         - Translate idioms, phrasal verbs, jokes, sarcasm, euphemisms, and slang by
