@@ -59,6 +59,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Once the permanent key is configured, debug and release APKs
+            // share the same signer so either build can update the installed app.
+            if (hasVoxoReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
