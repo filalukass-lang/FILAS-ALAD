@@ -432,13 +432,19 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     "closely as that voice permits, without claiming an exact voice clone. " +
                     "Use natural spoken register appropriate to the scene, not forced slang."
 
-                val czechLocalizationInstruction =
-                    if (targetLangCode == "cs") CzechLocalizationInstructions.PROMPT else ""
+                // Keep the established Czech localization profile unchanged.
+                // All other supported targets receive their own native-language guidance.
+                val targetLanguageInstruction =
+                    if (targetLangCode == "cs") {
+                        CzechLocalizationInstructions.PROMPT
+                    } else {
+                        TargetLanguageLocalizationInstructions.forTarget(targetLangCode)
+                    }
 
                 val localizationInstruction =
-                    baseTranslationInstruction + czechLocalizationInstruction +
-                    (if (dialectInstruction.isNotEmpty()) " $dialectInstruction." else "") +
-                    " Maintain clear, natural pacing and high intelligibility."
+                    baseTranslationInstruction + "\n\n" + targetLanguageInstruction +
+                    (if (dialectInstruction.isNotEmpty()) "\n\n" + dialectInstruction + "." else "") +
+                    "\nMaintain clear, natural pacing and high intelligibility."
 
                 put("systemInstruction", JSONObject().apply {
                     put("parts", JSONArray().put(JSONObject().apply {
