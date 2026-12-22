@@ -12,6 +12,9 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -97,19 +100,41 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun checkPermissionsAndConnect() {
-        val permissionsToRequest = mutableListOf(Manifest.permission.RECORD_AUDIO)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        lifecycleScope.launch {
+            val apiKey = try {
+                UserPreferencesRepository(applicationContext).apiKeyFlow.first()
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Could not read Gemini API key. Please reopen Settings and try again.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
 
-        val missingPermissions = permissionsToRequest.filter {
-            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
-        }
+            if (apiKey.isBlank()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Add your Gemini API key in Settings before starting dubbing.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
 
-        if (missingPermissions.isEmpty()) {
-            launchScreenCapture()
-        } else {
-            permissionLauncher.launch(missingPermissions.toTypedArray())
+            val permissionsToRequest = mutableListOf(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                permissionsToRequest.add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+
+            val missingPermissions = permissionsToRequest.filter {
+                ContextCompat.checkSelfPermission(this@MainActivity, it) != PackageManager.PERMISSION_GRANTED
+            }
+
+            if (missingPermissions.isEmpty()) {
+                launchScreenCapture()
+            } else {
+                permissionLauncher.launch(missingPermissions.toTypedArray())
+            }
         }
     }
 
