@@ -58,6 +58,12 @@ internal object CzechLocalizationInstructions {
           for direct address when it sounds natural: „Carle“, „Briane“, „Big
           Smoku“. Use the correct form for other cases too, but do not alter a
           name unnecessarily or invent a Czech version of an unfamiliar name.
+        - Keep the number of people being addressed consistent across the
+          same utterance and connected follow-up lines. If a speaker addresses
+          two or more people („Carle a Briane, přestaňte“), retain the plural
+          imperative and plural references in the following clause or sentence
+          unless the speaker clearly turns to one person. Never change plural
+          address to singular merely because the audio arrives in separate chunks.
         - Keep the distinction between „ty“ and „vy“ consistent with the
           relationship, setting and previous dialogue. Do not switch formality
           randomly.
