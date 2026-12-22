@@ -161,9 +161,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 put("model", "models/gemini-3.5-live-translate-preview")
                 put("generationConfig", JSONObject().apply {
                     put("responseModalities", JSONArray().put("AUDIO"))
-                    // Gemini Live Translate expects transcription options inside generationConfig.
-                    put("inputAudioTranscription", JSONObject())
-                    put("outputAudioTranscription", JSONObject())
 
                     put("speechConfig", JSONObject().apply {
                         put("voiceConfig", JSONObject().apply {
@@ -187,6 +184,10 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     })
                 }
 
+                // Keep transcription flags at setup root: the current Live Translate
+                // WebSocket runtime has been reported to reject them inside generationConfig.
+                put("inputAudioTranscription", JSONObject())
+                put("outputAudioTranscription", JSONObject())
                 put("sessionResumption", JSONObject().apply {
                     put("handle", JSONObject.NULL)
                 })
