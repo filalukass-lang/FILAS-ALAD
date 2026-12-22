@@ -496,9 +496,6 @@ fun FloatingCinemaSubtitles(
         if (liveSourceSubtitleText.isEmpty()) sourceExpanded = false
     }
 
-    // A steady waiting state avoids a continuous decorative animation.
-    val listeningAlpha = 0.75f
-
     Box(
         modifier = Modifier
             .padding(horizontal = 16.dp)
@@ -641,14 +638,6 @@ fun FloatingCinemaSubtitles(
                         modifier = Modifier.widthIn(max = 308.dp)
                     )
                 }
-            } else {
-                Text(
-                    text = stringResource(R.string.subtitles_waiting),
-                    color = TextSecondary.copy(alpha = listeningAlpha),
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.widthIn(max = 308.dp)
-                )
             }
         }
     }
