@@ -250,8 +250,8 @@ fun FloatingControllerCapsule(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xEE090E1A),
-                        Color(0xF504060C)
+                        Color(0xEE0A3152),
+                        Color(0xF505243F)
                     )
                 )
             )
@@ -458,8 +458,8 @@ fun FloatingCinemaSubtitles(
             .background(
                 Brush.verticalGradient(
                     listOf(
-                        Color(0xF0080D1A),
-                        Color(0xF7040710)
+                        Color(0xF00A3152),
+                        Color(0xF705243F)
                     )
                 )
             )
@@ -501,7 +501,7 @@ fun FloatingCinemaSubtitles(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "ALAD SUBTITLES",
+                        text = "VOXO SUBTITLES",
                         color = NeonCyan,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
