@@ -24,7 +24,7 @@ val GlassSurfaceLight = Color(0x20D9F0FA)
 val GlassBorderHighlight = Color(0x66B9DDED)
 val GlassBorderSubtle = Color(0x24D8ECF5)
 
-// VOXO audio accents (kept as existing tokens so controls and interactions are unchanged).
+// VOXO audio accents (existing tokens retained so controls and interactions are unchanged).
 val NeonCyan = Color(0xFFC4E5F1)
 val NeonBlue = Color(0xFF8CBFD8)
 val NeonPurple = Color(0xFF9CBFD3)
