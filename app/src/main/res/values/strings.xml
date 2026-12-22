@@ -34,7 +34,7 @@
     <string name="voice_category_film">Film</string>
     <string name="voice_category_game">Game</string>
     <string name="voice_category_universal">Universal</string>
-    <string name="voice_auto">AUTO — Preserve the original speaker's vocal style where supported</string>
+    <string name="voice_auto">AUTO — Preserve original-speaker vocal style where supported</string>
     <string name="voice_recommended">RECOMMENDED</string>
     <string name="voice_preset">GEMINI PRESET</string>
     <string name="voice_charon">Charon — Informative and deep</string>
