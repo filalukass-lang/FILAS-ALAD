@@ -4,7 +4,7 @@ package com.alad.app.core.network
  * Czech localization guidance for live dubbing.
  *
  * Kept separate from WebSocket/audio handling so vocabulary can evolve
- * without changing the streaming pipeline, voice preset, or session lifecycle.
+ * while keeping the audio capture and subtitle pipeline independent from wording guidance.
  */
 internal object CzechLocalizationInstructions {
     val PROMPT: String = """
@@ -29,10 +29,10 @@ internal object CzechLocalizationInstructions {
           using the preceding dialogue. A line such as “yeah”, “you”, “mom”, “he”,
           or “what?” must be interpreted in its actual conversational context.
         - Keep a speaker's grammatical gender consistent across the session once it
-          is supported by clear evidence. Do not infer gender from the selected
-          synthetic dubbing voice: that voice is shared by all characters and is
-          not evidence about the original speaker. Use the original voice, explicit
-          self-reference, names, relationships, and dialogue context together.
+          is supported by clear evidence. Infer it from the ORIGINAL speaker's voice,
+          explicit self-reference, names, relationships and dialogue context — never
+          from a fixed synthetic preset. If evidence is uncertain, phrase naturally
+          without an unsupported gender guess.
         - Never guess when evidence is weak. If Czech would force an unsupported
           gender, use a natural construction that avoids the guess until the scene
           makes it clear. Do not randomly switch masculine and feminine forms.
@@ -184,9 +184,11 @@ internal object CzechLocalizationInstructions {
           acting, mood, timing and delivery as closely as that preset allows.
 
         CHARACTER, PERSONALITY, AND EMOTION
-        - Preserve each speaker's distinct personality in the wording even though
-          the dubbed audio uses the selected, consistent voice preset. Do not make
-          every character sound like the same generic narrator.
+        - Preserve each speaker's distinct personality in both wording and delivery.
+          In AUTO mode, let the output mirror each source speaker's vocal style where
+          supported. With a fixed preset, one output voice is shared by the speakers,
+          so distinguish them through their Czech register, phrasing and acting.
+          Never make every character sound like the same generic narrator.
         - Reflect whether a person is confident, shy, arrogant, awkward, dry-witted,
           playful, formal, warm, cold, childish, threatening,
           authoritative, flirtatious, nervous, exhausted, or genuinely emotional.
