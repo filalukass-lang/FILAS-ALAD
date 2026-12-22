@@ -37,7 +37,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private var isSetupComplete = false
 
     @Volatile
-    private var currentVoicePersona = "AUTO
+    private var currentVoicePersona = "AUTO"
 
     @Volatile
     private var currentTargetLang = "cs"
