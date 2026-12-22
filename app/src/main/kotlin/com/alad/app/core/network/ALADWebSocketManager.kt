@@ -422,6 +422,12 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     "a native speaker. Keep wording concise for live dubbing without dropping meaning. " +
                     "Distinguish speakers from the audio and context; preserve who is speaking, who is " +
                     "being addressed, singular/plural address, and each speaker's identity consistently. " +
+                    "Read the original vocal performance for the speaker's character, personality and the " +
+                    "emotion of this exact line. Preserve its energy, urgency, restraint, pauses, emphasis, " +
+                    "rhythm and emotional changes in the translated spoken delivery, not only in word choice. " +
+                    "Keep each speaker distinct without exaggeration, invented accents or added stage directions. " +
+                    "The selected output voice preset must remain unchanged; match the acting and prosody as " +
+                    "closely as that voice permits, without claiming an exact voice clone. " +
                     "Use natural spoken register appropriate to the scene, not forced slang."
 
                 val czechLocalizationInstruction =
