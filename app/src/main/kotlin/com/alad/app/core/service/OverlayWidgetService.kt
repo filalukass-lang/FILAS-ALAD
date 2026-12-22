@@ -502,7 +502,7 @@ fun FloatingCinemaSubtitles(
     Box(
         modifier = Modifier
             .padding(horizontal = 16.dp)
-            .widthIn(min = 260.dp, max = 360.dp)
+            .widthIn(min = 220.dp, max = 340.dp)
             .animateContentSize()
             .clip(RoundedCornerShape(20.dp))
             .background(
@@ -537,10 +537,8 @@ fun FloatingCinemaSubtitles(
             // Header Bar with Status Dot + Drag Handle + Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(bottom = 6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
@@ -591,7 +589,7 @@ fun FloatingCinemaSubtitles(
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .widthIn(max = 308.dp)
                             .padding(bottom = if (liveSubtitleText.isNotEmpty()) 5.dp else 0.dp)
                             .clip(RoundedCornerShape(6.dp))
                             .clickable { sourceExpanded = !sourceExpanded }
@@ -612,7 +610,7 @@ fun FloatingCinemaSubtitles(
                             fontWeight = FontWeight.Normal,
                             maxLines = if (sourceExpanded) 4 else 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.widthIn(max = 260.dp)
                         )
                         Text(
                             text = if (sourceExpanded) "−" else "+",
@@ -631,6 +629,8 @@ fun FloatingCinemaSubtitles(
                         fontSize = 15.sp,
                         lineHeight = 22.sp,
                         fontWeight = FontWeight.SemiBold,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis,
                         style = TextStyle(
                             shadow = Shadow(
                                 color = Color.Black.copy(alpha = 0.85f),
@@ -638,7 +638,7 @@ fun FloatingCinemaSubtitles(
                                 blurRadius = 3f
                             )
                         ),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.widthIn(max = 308.dp)
                     )
                 }
             } else {
@@ -647,7 +647,7 @@ fun FloatingCinemaSubtitles(
                     color = TextSecondary.copy(alpha = listeningAlpha),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.widthIn(max = 308.dp)
                 )
             }
         }
