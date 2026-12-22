@@ -10,6 +10,8 @@ import android.util.Log
 
 class AudioCaptureManager {
     private var audioRecord: AudioRecord? = null
+
+    @Volatile
     private var isRecording = false
 
     companion object {
@@ -18,11 +20,16 @@ class AudioCaptureManager {
         const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         val MIN_BUFFER_SIZE = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        const val CHUNK_SIZE = 1280 // 40ms of 16kHz 16-bit mono PCM for ultra-low latency streaming
+        const val CHUNK_SIZE = 1280 // 40ms of 16kHz 16-bit mono PCM for low-latency streaming
     }
 
     @SuppressLint("MissingPermission")
-    fun startCapture(mediaProjection: MediaProjection, appUid: Int, onAudioData: (ByteArray) -> Unit) {
+    @Synchronized
+    fun startCapture(
+        mediaProjection: MediaProjection,
+        appUid: Int,
+        onAudioData: (ByteArray) -> Unit
+    ) {
         if (isRecording) return
 
         try {
@@ -30,11 +37,11 @@ class AudioCaptureManager {
                 .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
                 .addMatchingUsage(AudioAttributes.USAGE_GAME)
                 .addMatchingUsage(AudioAttributes.USAGE_UNKNOWN)
-                
+
             if (appUid > 0) {
                 configBuilder.excludeUid(appUid)
             }
-                
+
             val config = configBuilder.build()
 
             val format = AudioFormat.Builder()
@@ -45,49 +52,99 @@ class AudioCaptureManager {
 
             val bufferSize = maxOf(MIN_BUFFER_SIZE, CHUNK_SIZE * 4)
 
-            audioRecord = AudioRecord.Builder()
+            val recorder = AudioRecord.Builder()
                 .setAudioFormat(format)
                 .setAudioPlaybackCaptureConfig(config)
                 .setBufferSizeInBytes(bufferSize)
                 .build()
 
-            if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-                Log.e(TAG, "AudioRecord failed to initialize! State: ${audioRecord?.state}")
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                Log.e(TAG, "AudioRecord failed to initialize! State: ${recorder.state}")
+                recorder.release()
                 return
             }
 
-            audioRecord?.startRecording()
+            recorder.startRecording()
+            audioRecord = recorder
             isRecording = true
-            Log.d(TAG, "AudioPlaybackCapture started successfully. Recording state: ${audioRecord?.recordingState}")
-            
+            Log.d(TAG, "AudioPlaybackCapture started successfully. Recording state: ${recorder.recordingState}")
+
             Thread({
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
                 val buffer = ByteArray(CHUNK_SIZE)
                 var chunksRead = 0
-                while (isRecording) {
-                    val read = audioRecord?.read(buffer, 0, buffer.size) ?: 0
-                    if (read > 0) {
-                        chunksRead++
-                        if (chunksRead % 100 == 0) {
-                            Log.d(TAG, "Captured 100 chunks of size $read ($CHUNK_SIZE expected)")
+
+                try {
+                    while (isRecording) {
+                        val read = try {
+                            recorder.read(buffer, 0, buffer.size)
+                        } catch (e: Exception) {
+                            Log.e(TAG, "AudioRecord read failed", e)
+                            break
                         }
-                        onAudioData(buffer.copyOf(read))
+
+                        when {
+                            read > 0 -> {
+                                chunksRead++
+                                if (chunksRead % 100 == 0) {
+                                    Log.d(TAG, "Captured 100 chunks of size $read ($CHUNK_SIZE expected)")
+                                }
+                                try {
+                                    onAudioData(buffer.copyOf(read))
+                                } catch (e: Exception) {
+                                    Log.e(TAG, "Audio callback failed; stopping capture thread", e)
+                                    break
+                                }
+                            }
+                            read < 0 -> {
+                                Log.e(TAG, "AudioRecord returned read error: $read")
+                                break
+                            }
+                            else -> {
+                                // Avoid a tight CPU loop if AudioRecord temporarily returns no data.
+                                Thread.yield()
+                            }
+                        }
+                    }
+                } finally {
+                    if (isRecording) {
+                        Log.w(TAG, "Audio capture thread ended unexpectedly")
+                        isRecording = false
                     }
                 }
             }, "AudioCaptureThread").start()
         } catch (e: Exception) {
+            isRecording = false
+            try {
+                audioRecord?.release()
+            } catch (releaseError: Exception) {
+                Log.w(TAG, "Error releasing AudioRecord after startup failure", releaseError)
+            }
+            audioRecord = null
             Log.e(TAG, "Error starting capture", e)
         }
     }
 
+    @Synchronized
     fun stopCapture() {
         isRecording = false
-        try {
-            audioRecord?.stop()
-            audioRecord?.release()
-        } catch (e: Exception) {
-            Log.w(TAG, "Error stopping audioRecord", e)
-        }
+        val recorder = audioRecord
         audioRecord = null
+
+        if (recorder != null) {
+            try {
+                if (recorder.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    recorder.stop()
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Error stopping audioRecord", e)
+            } finally {
+                try {
+                    recorder.release()
+                } catch (e: Exception) {
+                    Log.w(TAG, "Error releasing audioRecord", e)
+                }
+            }
+        }
     }
 }
