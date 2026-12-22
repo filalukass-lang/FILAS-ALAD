@@ -340,17 +340,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val voiceGroups = listOf(
+                            stringResource(R.string.voice_category_original) to listOf(
+                                Triple("AUTO", stringResource(R.string.voice_auto), stringResource(R.string.voice_recommended))
+                            ),
                             stringResource(R.string.voice_category_film) to listOf(
-                                Triple("Riko", stringResource(R.string.voice_riko), stringResource(R.string.voice_gender_male)),
-                                Triple("Tova", stringResource(R.string.voice_tova), stringResource(R.string.voice_gender_female))
+                                Triple("Charon", stringResource(R.string.voice_charon), stringResource(R.string.voice_preset)),
+                                Triple("Aoede", stringResource(R.string.voice_aoede), stringResource(R.string.voice_preset))
                             ),
                             stringResource(R.string.voice_category_game) to listOf(
-                                Triple("Mako", stringResource(R.string.voice_mako), stringResource(R.string.voice_gender_male)),
-                                Triple("Kira", stringResource(R.string.voice_kira), stringResource(R.string.voice_gender_female))
+                                Triple("Fenrir", stringResource(R.string.voice_fenrir), stringResource(R.string.voice_preset)),
+                                Triple("Kore", stringResource(R.string.voice_kore), stringResource(R.string.voice_preset))
                             ),
                             stringResource(R.string.voice_category_universal) to listOf(
-                                Triple("Knox", stringResource(R.string.voice_knox), stringResource(R.string.voice_gender_male)),
-                                Triple("Fola", stringResource(R.string.voice_fola), stringResource(R.string.voice_gender_female))
+                                Triple("Puck", stringResource(R.string.voice_puck), stringResource(R.string.voice_preset)),
+                                Triple("Zephyr", stringResource(R.string.voice_zephyr), stringResource(R.string.voice_preset))
                             )
                         )
 
