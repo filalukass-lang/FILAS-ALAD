@@ -9,6 +9,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,7 +40,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -75,9 +78,16 @@ fun MainScreen(
     val isOriginalMuted by viewModel.isOriginalMuted.collectAsState()
 
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val haptic = LocalHapticFeedback.current
     var showHelpDialog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
+    val selectedModeLabel = when (selectedMode) {
+        "HYBRID" -> stringResource(R.string.mode_hybrid)
+        "AUDIO_ONLY" -> stringResource(R.string.mode_audio_only)
+        "SUBTITLE_ONLY" -> stringResource(R.string.mode_subtitle_only)
+        else -> selectedMode
+    }
 
     if (showHelpDialog) {
         Dialog(onDismissRequest = { showHelpDialog = false }) {
@@ -122,11 +132,35 @@ fun MainScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     Text(
-                        text = stringResource(R.string.help_content),
+                        text = stringResource(R.string.about_description),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             color = TextSecondary,
                             lineHeight = 22.sp
                         )
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    Text(
+                        text = stringResource(R.string.about_author),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = stringResource(R.string.about_contact),
+                        color = NeonCyan,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                uriHandler.openUri("mailto:filalukass@gmail.com")
+                            }
                     )
 
                     Spacer(modifier = Modifier.height(24.dp))
@@ -185,11 +219,10 @@ fun MainScreen(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = "VOXO logo",
-                                tint = NeonCyan,
-                                modifier = Modifier.size(27.dp)
+                            Image(
+                                painter = painterResource(R.drawable.ic_voxo_launcher_foreground),
+                                contentDescription = stringResource(R.string.app_logo),
+                                modifier = Modifier.size(34.dp)
                             )
                         }
 
@@ -204,7 +237,7 @@ fun MainScreen(
                                 letterSpacing = 1.sp
                             )
                             Text(
-                                text = "Live Audio Dubbing",
+                                text = stringResource(R.string.app_tagline),
                                 color = NeonCyan.copy(alpha = 0.85f),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
@@ -217,14 +250,14 @@ fun MainScreen(
                     ) {
                         GlassIconButton(
                             icon = Icons.Default.Info,
-                            contentDescription = "Help",
+                            contentDescription = stringResource(R.string.about_button),
                             onClick = { showHelpDialog = true },
                             tint = NeonCyan
                         )
 
                         GlassIconButton(
                             icon = Icons.Default.Settings,
-                            contentDescription = "Settings",
+                            contentDescription = stringResource(R.string.settings),
                             onClick = onNavigateToSettings,
                             tint = Color.White
                         )
@@ -299,7 +332,7 @@ fun MainScreen(
                                 }
 
                                 Text(
-                                    text = "$selectedVoice • $selectedMode",
+                                    text = "$selectedVoice • $selectedModeLabel",
                                     color = TextSecondary,
                                     fontSize = 11.sp
                                 )
@@ -545,7 +578,7 @@ fun MainScreen(
 
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = if (isDubbingMuted) "MUTED" else "${(dubbingVol * 100).toInt()}%",
+                                    text = if (isDubbingMuted) stringResource(R.string.muted) else "${(dubbingVol * 100).toInt()}%",
                                     color = if (isDubbingMuted) NeonCoral else NeonCyan,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold
@@ -564,7 +597,7 @@ fun MainScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = "Mute Dubbing",
+                                        contentDescription = stringResource(R.string.mute_dubbing_description),
                                         tint = if (isDubbingMuted) NeonCoral else Color.White,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -620,7 +653,7 @@ fun MainScreen(
                                 ) {
                                     Icon(
                                         imageVector = if (isOriginalMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                                        contentDescription = "Mute Original Audio",
+                                        contentDescription = stringResource(R.string.mute_original_description),
                                         tint = if (isOriginalMuted) NeonCoral else Color.White,
                                         modifier = Modifier.size(15.dp)
                                     )
