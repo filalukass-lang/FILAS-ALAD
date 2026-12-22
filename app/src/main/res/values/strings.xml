@@ -59,4 +59,27 @@
     <string name="dual_subtitles_desc">Display original spoken speech above translated subtitles</string>
     <string name="mute_dubbing">Mute AI Voice</string>
     <string name="mute_original">Mute Original Media</string>
+
+    <string name="app_tagline">Live Audio Dubbing</string>
+    <string name="app_logo">VOXO logo</string>
+    <string name="app_language">App language</string>
+    <string name="app_language_description">Choose the language used throughout the app.</string>
+    <string name="language_english">English</string>
+    <string name="language_czech">Čeština</string>
+    <string name="about_author">Author: Lukáš Filovkin</string>
+    <string name="about_contact">Contact: filalukass@gmail.com</string>
+    <string name="about_description">VOXO provides real-time AI voice dubbing and translation for spoken content in videos, films, games and more.</string>
+    <string name="about_button">About</string>
+    <string name="back">Back</string>
+    <string name="api_key_provider">Google AI Studio Live API</string>
+    <string name="voice_gender_male">MALE</string>
+    <string name="voice_gender_female">FEMALE</string>
+    <string name="dubbing_mode_description">Choose audio, subtitles, or both.</string>
+    <string name="muted">MUTED</string>
+    <string name="mute_dubbing_description">Mute AI dubbing</string>
+    <string name="mute_original_description">Mute original audio</string>
+    <string name="screen_capture_permission_denied">Screen capture permission was not granted.</string>
+    <string name="audio_permission_required">Microphone permission is required to start dubbing.</string>
+    <string name="api_key_read_error">Could not read the Gemini API key. Reopen Settings and try again.</string>
+    <string name="api_key_required">Add your Gemini API key in Settings before starting dubbing.</string>
 </resources>
