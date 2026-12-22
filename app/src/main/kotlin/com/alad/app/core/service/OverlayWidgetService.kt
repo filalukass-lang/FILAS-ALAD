@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -56,7 +57,10 @@ import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
+
+private const val OVERLAY_UI_SAMPLE_INTERVAL_MS = 50L
 
 class OverlayWidgetService : LifecycleService() {
 
@@ -120,10 +124,14 @@ class OverlayWidgetService : LifecycleService() {
                 ALADTheme {
                     FloatingControllerCapsule(
                         onDrag = { dx, dy ->
-                            controllerParams?.let { p ->
-                                p.x = (p.x + dx.toInt()).coerceAtLeast(0)
-                                p.y = (p.y + dy.toInt()).coerceAtLeast(0)
-                                windowManager.updateViewLayout(controllerComposeView, p)
+                            controllerParams?.let { params ->
+                                updateDraggedOverlay(
+                                    view = controllerComposeView,
+                                    params = params,
+                                    deltaX = dx,
+                                    deltaY = dy,
+                                    bottomAnchored = false
+                                )
                             }
                         },
                         onClose = { stopSelf() },
@@ -156,10 +164,14 @@ class OverlayWidgetService : LifecycleService() {
                 ALADTheme {
                     FloatingCinemaSubtitles(
                         onDrag = { dx, dy ->
-                            subtitleParams?.let { p ->
-                                p.x = (p.x + dx.toInt())
-                                p.y = (p.y - dy.toInt()).coerceAtLeast(20)
-                                windowManager.updateViewLayout(subtitleComposeView, p)
+                            subtitleParams?.let { params ->
+                                updateDraggedOverlay(
+                                    view = subtitleComposeView,
+                                    params = params,
+                                    deltaX = dx,
+                                    deltaY = dy,
+                                    bottomAnchored = true
+                                )
                             }
                         },
                         onDismiss = {
@@ -209,6 +221,40 @@ class OverlayWidgetService : LifecycleService() {
         }
     }
 
+    private fun updateDraggedOverlay(
+        view: View,
+        params: WindowManager.LayoutParams,
+        deltaX: Float,
+        deltaY: Float,
+        bottomAnchored: Boolean
+    ) {
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(metrics)
+
+        val viewWidth = view.width.takeIf { it > 0 } ?: view.measuredWidth
+        val viewHeight = view.height.takeIf { it > 0 } ?: view.measuredHeight
+
+        if (bottomAnchored) {
+            val maxHorizontalOffset = ((metrics.widthPixels - viewWidth) / 2).coerceAtLeast(0)
+            val maxVerticalOffset = (metrics.heightPixels - viewHeight - 20).coerceAtLeast(20)
+            params.x = (params.x + deltaX.toInt()).coerceIn(-maxHorizontalOffset, maxHorizontalOffset)
+            // With bottom gravity, a larger y moves the panel upward.
+            params.y = (params.y - deltaY.toInt()).coerceIn(20, maxVerticalOffset)
+        } else {
+            val maxX = (metrics.widthPixels - viewWidth).coerceAtLeast(0)
+            val maxY = (metrics.heightPixels - viewHeight).coerceAtLeast(0)
+            params.x = (params.x + deltaX.toInt()).coerceIn(0, maxX)
+            params.y = (params.y + deltaY.toInt()).coerceIn(0, maxY)
+        }
+
+        try {
+            windowManager.updateViewLayout(view, params)
+        } catch (e: Exception) {
+            android.util.Log.w("OverlayWidgetService", "Could not move floating overlay", e)
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         isWidgetActive.value = false
@@ -230,20 +276,14 @@ fun FloatingControllerCapsule(
 ) {
     val isRunning by DubbingSessionRepository.isDubbingRunning.collectAsState()
     val isSubtitleVisible by DubbingSessionRepository.isSubtitleOverlayVisible.collectAsState()
-    val amplitude by DubbingSessionRepository.audioAmplitude.collectAsState()
+    val amplitudeFlow = remember {
+        DubbingSessionRepository.audioAmplitude.sample(OVERLAY_UI_SAMPLE_INTERVAL_MS)
+    }
+    val amplitude by amplitudeFlow.collectAsState(
+        initial = DubbingSessionRepository.audioAmplitude.value
+    )
 
     val haptic = LocalHapticFeedback.current
-
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isRunning) 1.25f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(750, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseScale"
-    )
 
     Row(
         modifier = Modifier
@@ -285,7 +325,7 @@ fun FloatingControllerCapsule(
             if (isRunning) {
                 Box(
                     modifier = Modifier
-                        .size((32 * pulseScale).dp)
+                        .size(32.dp)
                         .clip(CircleShape)
                         .background(NeonCoral.copy(alpha = 0.25f))
                 )
@@ -337,21 +377,21 @@ fun FloatingControllerCapsule(
                 Box(
                     modifier = Modifier
                         .width(2.5.dp)
-                        .height((6 + 10 * ampFactor * pulseScale).dp)
+                        .height((6 + 10 * ampFactor).dp)
                         .clip(RoundedCornerShape(1.dp))
                         .background(NeonCyan)
                 )
                 Box(
                     modifier = Modifier
                         .width(2.5.dp)
-                        .height((8 + 12 * ampFactor * (2f - pulseScale)).dp)
+                        .height((8 + 12 * ampFactor).dp)
                         .clip(RoundedCornerShape(1.dp))
                         .background(NeonPurple)
                 )
                 Box(
                     modifier = Modifier
                         .width(2.5.dp)
-                        .height((5 + 8 * ampFactor * pulseScale).dp)
+                        .height((5 + 8 * ampFactor).dp)
                         .clip(RoundedCornerShape(1.dp))
                         .background(NeonCyan)
                 )
@@ -436,8 +476,18 @@ fun FloatingCinemaSubtitles(
     onDrag: (Float, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val liveSubtitleText by DubbingSessionRepository.liveSubtitleText.collectAsState()
-    val liveSourceSubtitleText by DubbingSessionRepository.liveSourceSubtitleText.collectAsState()
+    val translatedTextFlow = remember {
+        DubbingSessionRepository.liveSubtitleText.sample(OVERLAY_UI_SAMPLE_INTERVAL_MS)
+    }
+    val sourceTextFlow = remember {
+        DubbingSessionRepository.liveSourceSubtitleText.sample(OVERLAY_UI_SAMPLE_INTERVAL_MS)
+    }
+    val liveSubtitleText by translatedTextFlow.collectAsState(
+        initial = DubbingSessionRepository.liveSubtitleText.value
+    )
+    val liveSourceSubtitleText by sourceTextFlow.collectAsState(
+        initial = DubbingSessionRepository.liveSourceSubtitleText.value
+    )
     val showDualSubtitles by DubbingSessionRepository.showDualSubtitles.collectAsState()
     val connectionStatus by DubbingSessionRepository.connectionStatus.collectAsState()
     var sourceExpanded by remember { mutableStateOf(false) }
@@ -446,16 +496,8 @@ fun FloatingCinemaSubtitles(
         if (liveSourceSubtitleText.isEmpty()) sourceExpanded = false
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "listening")
-    val listeningAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "listeningAlpha"
-    )
+    // A steady waiting state avoids a continuous decorative animation.
+    val listeningAlpha = 0.75f
 
     Box(
         modifier = Modifier
