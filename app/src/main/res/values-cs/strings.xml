@@ -51,7 +51,7 @@
     <string name="target_dialect">Regionální přízvuk / nářečí</string>
     <string name="select_dialect">Vyberte přízvuk (volitelné)</string>
     <string name="standard_dialect">Spisovná výslovnost / výchozí</string>
-    <string name="dual_subtitles">Dvoje živé titulky</string>
+    <string name="dual_subtitles">Dvojjazyčné živé titulky</string>
     <string name="dual_subtitles_desc">Zobrazovat původní řeč nad přeloženými titulky.</string>
     <string name="mute_dubbing">Ztlumit AI hlas</string>
     <string name="mute_original">Ztlumit původní zvuk</string>
