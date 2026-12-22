@@ -96,6 +96,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         openSocket(resumeHandle = null)
     }
 
+    @Synchronized
     private fun openSocket(resumeHandle: String?) {
         if (manuallyDisconnected) return
 
