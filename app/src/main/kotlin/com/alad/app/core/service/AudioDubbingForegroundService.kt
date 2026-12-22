@@ -57,7 +57,7 @@ class AudioDubbingForegroundService : Service() {
 
     private var mediaProjection: MediaProjection? = null
     private var audioCaptureManager: AudioCaptureManager? = null
-    private var audioPlayerManager: AudioPlayerManager? = null
+    @Volatile private var audioPlayerManager: AudioPlayerManager? = null
     private var webSocketManager: ALADWebSocketManager? = null
     private var settingsObservationJob: Job? = null
 
@@ -233,10 +233,30 @@ class AudioDubbingForegroundService : Service() {
                         }
                     }
 
-                    // 4. Real-time dubbing mode switching without dropping WebSocket
+                    // 4. Real-time dubbing mode switching without dropping WebSocket.
+                    // Create the player when switching from subtitle-only to an audio mode,
+                    // and release it when switching back to subtitle-only.
                     launch {
                         repository.dubbingModeFlow.collect { newMode ->
                             activeDubbingMode = newMode
+
+                            if (newMode == UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
+                                audioPlayerManager?.stop()
+                                audioPlayerManager = null
+                            } else if (audioPlayerManager == null) {
+                                val player = AudioPlayerManager(applicationContext)
+                                player.start()
+                                player.setVoicePersona(repository.voicePersonaFlow.first())
+                                player.setDubbingAudio(
+                                    DubbingSessionRepository.dubbingVolume.value,
+                                    DubbingSessionRepository.isDubbingMuted.value
+                                )
+                                player.setOriginalMediaAudio(
+                                    DubbingSessionRepository.originalVolumeRatio.value,
+                                    DubbingSessionRepository.isOriginalMuted.value
+                                )
+                                audioPlayerManager = player
+                            }
                         }
                     }
 
