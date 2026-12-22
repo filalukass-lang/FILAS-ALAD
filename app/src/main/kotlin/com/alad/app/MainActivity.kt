@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.alad.app.core.locale.AppLanguageManager
 import com.alad.app.core.service.AudioDubbingForegroundService
 import com.alad.app.data.repository.UserPreferencesRepository
 import com.alad.app.presentation.main.MainScreen
@@ -33,6 +34,10 @@ import com.alad.app.presentation.settings.SettingsViewModelFactory
 
 class MainActivity : ComponentActivity() {
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLanguageManager.wrap(newBase))
+    }
+
     private lateinit var mainViewModel: MainViewModel
     
     private val screenCaptureLauncher = registerForActivityResult(
@@ -42,7 +47,7 @@ class MainActivity : ComponentActivity() {
             startDubbingService(result.resultCode, result.data!!)
             mainViewModel.updateStatus("Connected")
         } else {
-            Toast.makeText(this, "Screen capture permission denied", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.screen_capture_permission_denied), Toast.LENGTH_SHORT).show()
             mainViewModel.updateStatus("Disconnected")
         }
     }
@@ -54,7 +59,7 @@ class MainActivity : ComponentActivity() {
         if (audioGranted) {
             launchScreenCapture()
         } else {
-            Toast.makeText(this, "Audio permission is required", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.audio_permission_required), Toast.LENGTH_SHORT).show()
             mainViewModel.updateStatus("Disconnected")
         }
     }
@@ -106,7 +111,7 @@ class MainActivity : ComponentActivity() {
             } catch (e: Exception) {
                 Toast.makeText(
                     this@MainActivity,
-                    "Could not read Gemini API key. Please reopen Settings and try again.",
+                    getString(R.string.api_key_read_error),
                     Toast.LENGTH_LONG
                 ).show()
                 return@launch
@@ -115,7 +120,7 @@ class MainActivity : ComponentActivity() {
             if (apiKey.isBlank()) {
                 Toast.makeText(
                     this@MainActivity,
-                    "Add your Gemini API key in Settings before starting dubbing.",
+                    getString(R.string.api_key_required),
                     Toast.LENGTH_LONG
                 ).show()
                 return@launch
