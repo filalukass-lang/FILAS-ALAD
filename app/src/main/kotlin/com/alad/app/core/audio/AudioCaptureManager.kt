@@ -53,23 +53,24 @@ class AudioCaptureManager {
 
             val bufferSize = maxOf(MIN_BUFFER_SIZE, CHUNK_SIZE * 4)
 
-            recorder = AudioRecord.Builder()
+            val createdRecorder = AudioRecord.Builder()
                 .setAudioFormat(format)
                 .setAudioPlaybackCaptureConfig(config)
                 .setBufferSizeInBytes(bufferSize)
                 .build()
+            recorder = createdRecorder
 
-            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                Log.e(TAG, "AudioRecord failed to initialize! State: ${recorder.state}")
-                recorder.release()
+            if (createdRecorder.state != AudioRecord.STATE_INITIALIZED) {
+                Log.e(TAG, "AudioRecord failed to initialize! State: ${createdRecorder.state}")
+                createdRecorder.release()
                 recorder = null
                 return
             }
 
-            recorder.startRecording()
-            audioRecord = recorder
+            createdRecorder.startRecording()
+            audioRecord = createdRecorder
             isRecording = true
-            Log.d(TAG, "AudioPlaybackCapture started successfully. Recording state: ${recorder.recordingState}")
+            Log.d(TAG, "AudioPlaybackCapture started successfully. Recording state: ${createdRecorder.recordingState}")
 
             Thread({
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -79,7 +80,7 @@ class AudioCaptureManager {
                 try {
                     while (isRecording) {
                         val read = try {
-                            recorder.read(buffer, 0, buffer.size)
+                            createdRecorder.read(buffer, 0, buffer.size)
                         } catch (e: Exception) {
                             Log.e(TAG, "AudioRecord read failed", e)
                             break
