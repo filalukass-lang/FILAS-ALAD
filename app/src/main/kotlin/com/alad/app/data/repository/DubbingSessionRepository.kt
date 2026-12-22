@@ -17,9 +17,15 @@ import kotlinx.coroutines.flow.asStateFlow
 object DubbingSessionRepository {
 
     private val repositoryScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private var silenceJob: Job? = null
+    private var translatedSubtitleClearJob: Job? = null
+    private var sourceSubtitleClearJob: Job? = null
     private var isNewTurn = true
     private var isNewSourceTurn = true
+
+    private const val SUBTITLE_CLEAR_BASE_MS = 2_500L
+    private const val SUBTITLE_CLEAR_PER_CHARACTER_MS = 20L
+    private const val SUBTITLE_CLEAR_MIN_MS = 2_800L
+    private const val SUBTITLE_CLEAR_MAX_MS = 5_800L
 
     private val _isDubbingRunning = MutableStateFlow(false)
     val isDubbingRunning: StateFlow<Boolean> = _isDubbingRunning.asStateFlow()
@@ -74,108 +80,144 @@ object DubbingSessionRepository {
         _connectionStatus.value = status
     }
 
+    private fun subtitleDisplayDurationMs(text: String): Long {
+        return (SUBTITLE_CLEAR_BASE_MS + text.length * SUBTITLE_CLEAR_PER_CHARACTER_MS)
+            .coerceIn(SUBTITLE_CLEAR_MIN_MS, SUBTITLE_CLEAR_MAX_MS)
+    }
+
+    private fun scheduleTranslatedSubtitleClear() {
+        val text = _liveSubtitleText.value
+        if (text.isBlank()) return
+
+        translatedSubtitleClearJob?.cancel()
+        translatedSubtitleClearJob = repositoryScope.launch {
+            delay(subtitleDisplayDurationMs(text))
+            _liveSubtitleText.value = ""
+            isNewTurn = true
+            translatedSubtitleClearJob = null
+        }
+    }
+
+    private fun scheduleSourceSubtitleClear() {
+        val text = _liveSourceSubtitleText.value
+        if (text.isBlank()) return
+
+        sourceSubtitleClearJob?.cancel()
+        sourceSubtitleClearJob = repositoryScope.launch {
+            delay(subtitleDisplayDurationMs(text))
+            _liveSourceSubtitleText.value = ""
+            isNewSourceTurn = true
+            sourceSubtitleClearJob = null
+        }
+    }
+
     fun appendSubtitleText(textChunk: String) {
         val trimmed = textChunk.trim()
         if (trimmed.isEmpty()) return
 
-        silenceJob?.cancel()
-
         if (isNewTurn) {
             isNewTurn = false
             _liveSubtitleText.value = trimmed
-            return
-        }
-
-        val current = _liveSubtitleText.value
-        val updated = if (current.isEmpty()) {
-            trimmed
-        } else if (trimmed.startsWith(current, ignoreCase = true)) {
-            trimmed
-        } else if (current.startsWith(trimmed, ignoreCase = true) || current.endsWith(trimmed, ignoreCase = true)) {
-            current
         } else {
-            if (current.endsWith(" ") || trimmed.startsWith(" ") || trimmed.startsWith(",") || trimmed.startsWith(".")) {
-                current + trimmed
+            val current = _liveSubtitleText.value
+            val updated = if (current.isEmpty()) {
+                trimmed
+            } else if (trimmed.startsWith(current, ignoreCase = true)) {
+                trimmed
+            } else if (current.startsWith(trimmed, ignoreCase = true) || current.endsWith(trimmed, ignoreCase = true)) {
+                current
             } else {
-                "$current $trimmed"
+                if (current.endsWith(" ") || trimmed.startsWith(" ") || trimmed.startsWith(",") || trimmed.startsWith(".")) {
+                    current + trimmed
+                } else {
+                    "$current $trimmed"
+                }
+            }
+
+            _liveSubtitleText.value = if (updated.length > 180) {
+                val spaceIndex = updated.indexOf(' ', updated.length - 130)
+                if (spaceIndex != -1) updated.substring(spaceIndex + 1) else updated.takeLast(130)
+            } else {
+                updated
             }
         }
 
-        _liveSubtitleText.value = if (updated.length > 180) {
-            val spaceIndex = updated.indexOf(' ', updated.length - 130)
-            if (spaceIndex != -1) updated.substring(spaceIndex + 1) else updated.takeLast(130)
-        } else {
-            updated
-        }
+        // Each incoming text update restarts an idle timer. This also covers sessions
+        // where the server does not deliver a turnComplete event reliably.
+        scheduleTranslatedSubtitleClear()
     }
 
     fun appendSourceSubtitleText(textChunk: String) {
         val trimmed = textChunk.trim()
         if (trimmed.isEmpty()) return
 
-        silenceJob?.cancel()
-
         if (isNewSourceTurn) {
             isNewSourceTurn = false
             _liveSourceSubtitleText.value = trimmed
-            return
-        }
-
-        val current = _liveSourceSubtitleText.value
-        val updated = if (current.isEmpty()) {
-            trimmed
-        } else if (trimmed.startsWith(current, ignoreCase = true)) {
-            trimmed
-        } else if (current.startsWith(trimmed, ignoreCase = true) || current.endsWith(trimmed, ignoreCase = true)) {
-            current
         } else {
-            if (current.endsWith(" ") || trimmed.startsWith(" ") || trimmed.startsWith(",") || trimmed.startsWith(".")) {
-                current + trimmed
+            val current = _liveSourceSubtitleText.value
+            val updated = if (current.isEmpty()) {
+                trimmed
+            } else if (trimmed.startsWith(current, ignoreCase = true)) {
+                trimmed
+            } else if (current.startsWith(trimmed, ignoreCase = true) || current.endsWith(trimmed, ignoreCase = true)) {
+                current
             } else {
-                "$current $trimmed"
+                if (current.endsWith(" ") || trimmed.startsWith(" ") || trimmed.startsWith(",") || trimmed.startsWith(".")) {
+                    current + trimmed
+                } else {
+                    "$current $trimmed"
+                }
+            }
+
+            _liveSourceSubtitleText.value = if (updated.length > 180) {
+                val spaceIndex = updated.indexOf(' ', updated.length - 130)
+                if (spaceIndex != -1) updated.substring(spaceIndex + 1) else updated.takeLast(130)
+            } else {
+                updated
             }
         }
 
-        _liveSourceSubtitleText.value = if (updated.length > 180) {
-            val spaceIndex = updated.indexOf(' ', updated.length - 130)
-            if (spaceIndex != -1) updated.substring(spaceIndex + 1) else updated.takeLast(130)
-        } else {
-            updated
-        }
+        // Source and translated captions have independent timers so one stream cannot
+        // keep the other stream's text on screen after speech has stopped.
+        scheduleSourceSubtitleClear()
     }
 
     fun onTurnComplete() {
         isNewTurn = true
         isNewSourceTurn = true
-        silenceJob?.cancel()
-        silenceJob = repositoryScope.launch {
-            delay(4500)
-            _liveSubtitleText.value = ""
-            _liveSourceSubtitleText.value = ""
+
+        // Append callbacks normally already armed these timers. Only arm a fallback
+        // when a turn completes without a corresponding text update.
+        if (translatedSubtitleClearJob?.isActive != true) {
+            scheduleTranslatedSubtitleClear()
+        }
+        if (sourceSubtitleClearJob?.isActive != true) {
+            scheduleSourceSubtitleClear()
         }
     }
 
     fun clearSubtitle() {
-        silenceJob?.cancel()
+        translatedSubtitleClearJob?.cancel()
+        translatedSubtitleClearJob = null
+        sourceSubtitleClearJob?.cancel()
+        sourceSubtitleClearJob = null
         _liveSubtitleText.value = ""
         _liveSourceSubtitleText.value = ""
         isNewTurn = true
         isNewSourceTurn = true
     }
 
+    /**
+     * Subtitle visibility is presentation-only. Hiding or showing the overlay must
+     * never clear transcript state, stop audio capture, or affect translated audio.
+     */
     fun toggleSubtitleOverlayVisibility() {
-        val newVisibility = !_isSubtitleOverlayVisible.value
-        _isSubtitleOverlayVisible.value = newVisibility
-        if (newVisibility) {
-            clearSubtitle()
-        }
+        _isSubtitleOverlayVisible.value = !_isSubtitleOverlayVisible.value
     }
 
     fun setSubtitleOverlayVisibility(visible: Boolean) {
         _isSubtitleOverlayVisible.value = visible
-        if (visible) {
-            clearSubtitle()
-        }
     }
 
     fun setDubbingVolume(volume: Float) {
