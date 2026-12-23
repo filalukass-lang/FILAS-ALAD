@@ -100,8 +100,11 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private fun createAudioAttributes(): AudioAttributes {
+        // Keep VOXO speech on Android's accessibility guidance usage instead of
+        // STREAM_MUSIC. The original video/game can then be ducked independently
+        // without applying the same system media-stream attenuation to Czech speech.
         return AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
     }
@@ -275,6 +278,12 @@ class AudioPlayerManager(private val context: Context) {
                 (baseVol * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
             }
             audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+            val appliedVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (appliedVolume != targetVolume) {
+                Log.w(TAG, "Original media volume request was $targetVolume, device applied $appliedVolume")
+            } else {
+                Log.d(TAG, "Original media volume set to $appliedVolume/$maxMusicVolume")
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
         }
