@@ -76,6 +76,8 @@
     <string name="dubbing_mode_description">Vyberte zvuk, titulky nebo obojí.</string>
     <string name="muted">ZTLUMENO</string>
     <string name="mute_dubbing_description">Ztlumit AI dabing</string>
+    <string name="overlay_audio_mute">Vypnout zvuk českého dabingu</string>
+    <string name="overlay_audio_enable">Zapnout zvuk českého dabingu</string>
     <string name="mute_original_description">Ztlumit původní zvuk</string>
     <string name="screen_capture_permission_denied">Oprávnění k záznamu obrazovky nebylo uděleno.</string>
     <string name="audio_permission_required">Pro spuštění dabingu je potřeba oprávnění k mikrofonu.</string>
@@ -83,6 +85,8 @@
     <string name="api_key_required">Před spuštěním dabingu přidejte do Nastavení svůj klíč Gemini API.</string>
 
     <string name="toggle_subtitles_description">Přepnout živé titulky</string>
+    <string name="overlay_subtitles_hide">Skrýt české titulky</string>
+    <string name="overlay_subtitles_show">Zobrazit české titulky</string>
     <string name="close_widget_description">Zavřít plovoucí ovládání</string>
     <string name="hide_subtitles_description">Skrýt titulky</string>
     <string name="widget_subtitles_title">VOXO TITULKY</string>
