@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.SystemClock
 import android.util.Log
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,10 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private fun createAudioAttributes(): AudioAttributes {
+        // Preserve the known-good #150 route. VOXO's AI speech stays on the
+        // assistant/voice-command usage and keeps its direct AudioTrack gain.
+        // Do not move it to STREAM_ACCESSIBILITY: that stream was silent on the
+        // tested Xiaomi device and broke the working translated output.
         return AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANT)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -266,17 +271,41 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     fun setOriginalMediaAudio(volumeRatio: Float, isMuted: Boolean) {
+        val manager = audioManager ?: return
+        if (initialMusicVolume < 0 || maxMusicVolume <= 0) {
+            Log.w(TAG, "Original media volume baseline unavailable; not changing system volume")
+            return
+        }
+
         try {
-            // A captured value of 0 is intentional and must not be replaced by a fallback.
-            val baseVol = if (initialMusicVolume >= 0) initialMusicVolume else (maxMusicVolume * 0.7f).toInt()
-            val targetVolume = if (isMuted) {
-                0
-            } else {
-                (baseVol * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
+            // Only STREAM_MUSIC is attenuated here. VOXO's assistant AudioTrack
+            // remains on the known-good independent usage and its own setVolume().
+            // A squared curve gives finer control over the quiet range.
+            val ratio = if (isMuted) 0f else volumeRatio.coerceIn(0f, 1f)
+            val curve = ratio * ratio
+            val targetVolume = when {
+                ratio <= 0f -> 0
+                initialMusicVolume <= 0 -> 0
+                else -> (initialMusicVolume * curve)
+                    .roundToInt()
+                    .coerceIn(1, maxMusicVolume)
             }
-            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+            val actualVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            if (actualVolume != targetVolume) {
+                Log.w(
+                    TAG,
+                    "Original media volume was not applied: requested=$targetVolume actual=$actualVolume"
+                )
+            } else {
+                Log.d(
+                    TAG,
+                    "Original media volume applied: $actualVolume/$maxMusicVolume"
+                )
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
+            Log.e(TAG, "Error adjusting original media volume", e)
         }
     }
 
