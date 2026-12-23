@@ -285,95 +285,126 @@ fun FloatingControllerCapsule(
     val isRunning by DubbingSessionRepository.isDubbingRunning.collectAsState()
     val isSubtitleVisible by DubbingSessionRepository.isSubtitleOverlayVisible.collectAsState()
     val isDubbingMuted by DubbingSessionRepository.isDubbingMuted.collectAsState()
+    var isExpanded by remember { mutableStateOf(false) }
 
-    // A static edge dock replaces the animated capsule and live equalizer.
-    // It redraws only when one of the three actual control states changes.
-    Column(
-        modifier = Modifier
-            .width(58.dp)
-            .clip(RoundedCornerShape(19.dp))
-            .background(Color(0xEE151B24))
-            .border(
-                BorderStroke(1.dp, Color.White.copy(alpha = 0.13f)),
-                shape = RoundedCornerShape(19.dp)
-            )
-            .padding(horizontal = 6.dp, vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Dedicated grip means normal taps never compete with drag recognition.
-        Row(
+    // Default to the tiny logo so the game/video is never covered by the controls.
+    // The logo is also the drag handle and the expand/collapse switch.
+    if (!isExpanded) {
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(25.dp)
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(Color(0xF0151B24))
+                .border(
+                    BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+                    shape = CircleShape
+                )
                 .pointerInput(Unit) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
                         onDrag(dragAmount.x, dragAmount.y)
                     }
-                },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+                }
+                .clickable { isExpanded = true }
         ) {
+            Text(
+                text = "V",
+                color = Color.White,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
             Box(
                 modifier = Modifier
-                    .size(6.dp)
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
                     .background(if (isRunning) Color(0xFF43D6C5) else Color(0xFF85909E))
             )
-            Spacer(modifier = Modifier.width(5.dp))
-            Text(
-                text = "VOXO",
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.6.sp,
-                maxLines = 1
+        }
+    } else {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(17.dp))
+                .background(Color(0xF0151B24))
+                .border(
+                    BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                    shape = RoundedCornerShape(17.dp)
+                )
+                .padding(horizontal = 5.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // Tap the small VOXO mark to collapse; drag this same area to move the dock.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(Color(0xFF202B38))
+                    .pointerInput(Unit) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            onDrag(dragAmount.x, dragAmount.y)
+                        }
+                    }
+                    .clickable { isExpanded = false }
+            ) {
+                Text(
+                    text = "V",
+                    color = Color.White,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 5.dp, end = 5.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (isRunning) Color(0xFF43D6C5) else Color(0xFF85909E))
+                )
+            }
+
+            FloatingDockButton(
+                icon = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+                description = stringResource(if (isRunning) R.string.btn_stop else R.string.btn_start),
+                tint = Color.White,
+                background = if (isRunning) Color(0xFF873B49) else Color(0xFF176B72),
+                onClick = { onToggle(isRunning) }
+            )
+
+            if (isRunning) {
+                FloatingDockButton(
+                    icon = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                    description = stringResource(
+                        if (isDubbingMuted) R.string.overlay_audio_enable else R.string.overlay_audio_mute
+                    ),
+                    tint = if (isDubbingMuted) Color(0xFFFFA1A9) else Color.White,
+                    background = if (isDubbingMuted) Color(0xFF532D39) else Color(0xFF293644),
+                    onClick = { DubbingSessionRepository.toggleDubbingMute() }
+                )
+
+                FloatingDockButton(
+                    icon = if (isSubtitleVisible) Icons.Default.Subtitles else Icons.Default.VisibilityOff,
+                    description = stringResource(
+                        if (isSubtitleVisible) R.string.overlay_subtitles_hide else R.string.overlay_subtitles_show
+                    ),
+                    tint = if (isSubtitleVisible) Color(0xFF78E5DC) else Color(0xFFB5BFCA),
+                    background = if (isSubtitleVisible) Color(0xFF174A4D) else Color(0xFF293644),
+                    onClick = { DubbingSessionRepository.toggleSubtitleOverlayVisibility() }
+                )
+            }
+
+            FloatingDockButton(
+                icon = Icons.Default.Close,
+                description = stringResource(R.string.close_widget_description),
+                tint = Color(0xFFABB5C1),
+                background = Color(0xFF242B35),
+                onClick = onClose
             )
         }
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        FloatingDockButton(
-            icon = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
-            description = stringResource(if (isRunning) R.string.btn_stop else R.string.btn_start),
-            tint = Color.White,
-            background = if (isRunning) Color(0xFF873B49) else Color(0xFF176B72),
-            onClick = { onToggle(isRunning) }
-        )
-
-        if (isRunning) {
-            Spacer(modifier = Modifier.height(6.dp))
-            FloatingDockButton(
-                icon = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                description = stringResource(
-                    if (isDubbingMuted) R.string.overlay_audio_enable else R.string.overlay_audio_mute
-                ),
-                tint = if (isDubbingMuted) Color(0xFFFFA1A9) else Color.White,
-                background = if (isDubbingMuted) Color(0xFF532D39) else Color(0xFF293644),
-                onClick = { DubbingSessionRepository.toggleDubbingMute() }
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-            FloatingDockButton(
-                icon = if (isSubtitleVisible) Icons.Default.Subtitles else Icons.Default.VisibilityOff,
-                description = stringResource(
-                    if (isSubtitleVisible) R.string.overlay_subtitles_hide else R.string.overlay_subtitles_show
-                ),
-                tint = if (isSubtitleVisible) Color(0xFF78E5DC) else Color(0xFFB5BFCA),
-                background = if (isSubtitleVisible) Color(0xFF174A4D) else Color(0xFF293644),
-                onClick = { DubbingSessionRepository.toggleSubtitleOverlayVisibility() }
-            )
-        }
-
-        Spacer(modifier = Modifier.height(6.dp))
-        FloatingDockButton(
-            icon = Icons.Default.Close,
-            description = stringResource(R.string.close_widget_description),
-            tint = Color(0xFFABB5C1),
-            background = Color(0xFF242B35),
-            onClick = onClose,
-            buttonSize = 36
-        )
     }
 }
 
@@ -383,14 +414,13 @@ private fun FloatingDockButton(
     description: String,
     tint: Color,
     background: Color,
-    onClick: () -> Unit,
-    buttonSize: Int = 44
+    onClick: () -> Unit
 ) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(buttonSize.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .size(34.dp)
+            .clip(RoundedCornerShape(11.dp))
             .background(background)
             .clickable(onClick = onClick)
     ) {
@@ -398,7 +428,7 @@ private fun FloatingDockButton(
             imageVector = icon,
             contentDescription = description,
             tint = tint,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(18.dp)
         )
     }
 }
