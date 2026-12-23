@@ -81,6 +81,8 @@
     <string name="dubbing_mode_description">Choose audio, subtitles, or both.</string>
     <string name="muted">MUTED</string>
     <string name="mute_dubbing_description">Mute AI dubbing</string>
+    <string name="overlay_audio_mute">Mute translated voice</string>
+    <string name="overlay_audio_enable">Enable translated voice</string>
     <string name="mute_original_description">Mute original audio</string>
     <string name="screen_capture_permission_denied">Screen capture permission was not granted.</string>
     <string name="audio_permission_required">Microphone permission is required to start dubbing.</string>
@@ -88,6 +90,8 @@
     <string name="api_key_required">Add your Gemini API key in Settings before starting dubbing.</string>
 
     <string name="toggle_subtitles_description">Toggle live subtitles</string>
+    <string name="overlay_subtitles_hide">Hide translated subtitles</string>
+    <string name="overlay_subtitles_show">Show translated subtitles</string>
     <string name="close_widget_description">Close floating widget</string>
     <string name="hide_subtitles_description">Hide subtitles</string>
     <string name="widget_subtitles_title">VOXO SUBTITLES</string>
