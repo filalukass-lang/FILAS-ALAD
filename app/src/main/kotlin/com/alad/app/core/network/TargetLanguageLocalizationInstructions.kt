@@ -180,6 +180,37 @@ internal object TargetLanguageLocalizationInstructions {
         - Distinguish stable personality from temporary emotion. Do not turn every
           character into a dramatic narrator or caricature.
 
+        CROSS-DOMAIN TERMINOLOGY AND AMBIGUITY CONTROL
+        - Treat glossary examples as contextual meaning aids, never as mandatory
+          substitutions. A word's meaning depends on its grammatical role, nearby
+          words, speaker intention, and domain.
+        - Resolve high-frequency ambiguous English words carefully: “right”
+          (correct/direction/legal entitlement), “fine” (okay/penalty/thin),
+          “charge” (fee/attack/battery charging/accusation), “issue” (problem/topic/
+          publication), “run” (operate/move/execute), “set” (place/group/adjust),
+          “break” (damage/rest/opportunity), “down” (direction/defeated/unavailable),
+          “out” (outside/eliminated/finished), and “take” (carry/remove/accept).
+        - Resolve Russian polysemy from context too: „идти“ (go/be happening/fit),
+          „вести“ (lead/conduct/drive), „снять“ (remove/film/rent), „ставить“
+          (put/set/bet), „дать“ (give/allow/hit in colloquial contexts), „вылететь“
+          (fly out/be eliminated/crash), and „зашёл“ (entered/liked/visited).
+        - In games, distinguish gameplay terms from ordinary meanings. In film
+          dialogue, distinguish plot and production terminology from everyday
+          language. In sport, distinguish a move, a score, a stoppage, and a
+          fighter's condition. In technology, distinguish a user action from a
+          system state. Never select a domain solely because a familiar keyword
+          appears once.
+        - Keep a compact, stable vocabulary within the current scene. If a term
+          recurs, use the same natural target-language equivalent unless the
+          meaning changes. Prefer common community terminology over literal
+          translations or obscure dictionary synonyms.
+        - If the audio recognition is uncertain, do not silently substitute a
+          plausible phrase from a glossary. Preserve only clearly supported
+          meaning and do not invent missing words, subjects, actions, or outcomes.
+        - Do not over-localize proper names, brands, game titles, character names,
+          move names, or established technical terms. Preserve them or use their
+          accepted local form.
+
         DOMAIN AND CULTURAL ACCURACY
         - Detect the subject from context before selecting terminology. A word can
           mean something different in gaming, cinema, sport, technology, work,
