@@ -29,7 +29,7 @@ object DubbingSessionRepository {
 
     // Floating subtitles behave like real captions: at most two readable lines
     // are shown at once, then the next page advances automatically.
-    private const val FLOATING_PAGE_MAX_CHARS = 76
+    private const val FLOATING_PAGE_MAX_CHARS = 60
     private const val FLOATING_PAGE_BASE_MS = 1_250L
     private const val FLOATING_PAGE_PER_CHAR_MS = 22L
     private const val FLOATING_PAGE_MIN_MS = 1_900L
@@ -62,7 +62,6 @@ object DubbingSessionRepository {
     private var floatingSubtitleTurnText = ""
     private var floatingSubtitlePages: List<String> = emptyList()
     private var floatingSubtitlePageIndex = 0
-    private var floatingSubtitleTurnComplete = false
     private var floatingSubtitlePageJob: Job? = null
 
     // Live source audio transcript text (for dual subtitle display)
@@ -190,7 +189,6 @@ object DubbingSessionRepository {
         floatingSubtitleTurnText = ""
         floatingSubtitlePages = emptyList()
         floatingSubtitlePageIndex = 0
-        floatingSubtitleTurnComplete = false
         _floatingSubtitleText.value = ""
         _floatingSubtitlePageNumber.value = 0
         _floatingSubtitlePageCount.value = 0
@@ -209,12 +207,10 @@ object DubbingSessionRepository {
                 floatingSubtitlePageIndex++
                 publishFloatingSubtitlePage()
                 scheduleFloatingSubtitleAdvance()
-            } else if (floatingSubtitleTurnComplete) {
-                clearFloatingSubtitlePages()
             } else {
-                // More text may still arrive. Keep this final page visible until
-                // another page or the explicit turn-complete event is received.
-                floatingSubtitlePageJob = null
+                // Clear after the last page even if the provider omits turnComplete.
+                // New text arriving before this timeout restarts the page timer.
+                clearFloatingSubtitlePages()
             }
         }
     }
@@ -224,8 +220,7 @@ object DubbingSessionRepository {
             floatingSubtitlePageJob?.cancel()
             floatingSubtitlePageJob = null
             floatingSubtitlePageIndex = 0
-            floatingSubtitleTurnComplete = false
-        }
+            }
 
         floatingSubtitleTurnText = if (updatedTurnText.length > FLOATING_TURN_MAX_CHARS) {
             val overflow = updatedTurnText.length - FLOATING_TURN_MAX_CHARS
@@ -310,7 +305,6 @@ object DubbingSessionRepository {
     fun onTurnComplete() {
         isNewTurn = true
         isNewSourceTurn = true
-        floatingSubtitleTurnComplete = _floatingSubtitleText.value.isNotBlank()
 
         // Append callbacks normally already armed these timers. Only arm a fallback
         // when a turn completes without a corresponding text update.
@@ -320,7 +314,7 @@ object DubbingSessionRepository {
         if (sourceSubtitleClearJob?.isActive != true) {
             scheduleSourceSubtitleClear()
         }
-        if (floatingSubtitleTurnComplete && floatingSubtitlePageJob?.isActive != true) {
+        if (_floatingSubtitleText.value.isNotBlank() && floatingSubtitlePageJob?.isActive != true) {
             scheduleFloatingSubtitleAdvance()
         }
     }
