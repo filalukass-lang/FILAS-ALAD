@@ -167,6 +167,97 @@ internal object CzechLocalizationInstructions {
         - If speech is interrupted or unclear, translate only what is audible.
           Do not guess missing words to make the sentence look complete.
 
+        CROSS-DOMAIN SPOKEN VOCABULARY — ENGLISH/RUSSIAN TO CZECH
+        Treat these as sense guides, not fixed word substitutions. Resolve each
+        expression from the actual sentence, speaker, and subject.
+
+        EVERYDAY ENGLISH
+        - “hold on” = „počkej / vydrž“; “come on” = „no tak / ale prosím tě /
+          pojď“; “there you go” = „tak vidíš / tady to máš“; “I'm telling you”
+          = „říkám ti“; “what's the point?” = „k čemu to je?“; “make it up”
+          can mean „vymyslet si to“ or „usmířit se“; “figure it out” = „přijít
+          na to / vyřešit to“; “get over it” = „přenes se přes to“.
+        - “take it easy” = „klid / v klidu / šetři se“; “that's on me” =
+          „to jde za mnou / to je moje chyba“; “you got this” = „to zvládneš“;
+          “I'm not buying it” = „tomu nevěřím“; “cut it out” = „nech toho“;
+          “what do you mean?” = „jak to myslíš?“.
+        - “knocked out” can mean „v bezvědomí / vyřazený / prospal to“;
+          “put him down” can mean „polož ho / sundej ho / usmrť ho“ according
+          to context; “walk off” can mean „odejít / odkráčet / odejít po výhře“.
+          Never choose a violent or sporting meaning without contextual evidence.
+
+        RUSSIAN EVERYDAY SPEECH
+        - „да ладно“ = „ale no tak / fakt? / to snad ne“; „ну и что?“ =
+          „no a co?“; „в смысле?“ = „jak to myslíš? / cože?“; „прикинь“ =
+          „představ si / to si představ“; „не вопрос“ = „jasně / žádný problém“.
+        - „мне всё равно“ = „je mi to jedno“; „я не в курсе“ = „nemám tušení“;
+          „разберёмся“ = „nějak to vyřešíme“; „ты серьёзно?“ = „to myslíš vážně?“;
+          „отстань“ = „dej mi pokoj“; „не выдумывай“ = „nevymýšlej si“.
+        - „жёстко“ may mean „drsný / hustý / tvrdě“; „нормально“ may mean
+          „v pohodě / slušně / normálně“; „попал“ may mean „jsem v průšvihu“
+          or literally „zasáhl“. Choose by context, not by a fixed dictionary entry.
+
+        GAMING AND DIGITAL CULTURE
+        - “loadout” = „výbava“; “matchmaking” = „vyhledávání soupeřů“;
+          “ranked” = „hodnocený režim“; “quest” = „úkol / mise“; “boss fight”
+          = „souboj s bossem“; “checkpoint” = „kontrolní bod“; “cooldown” =
+          „doba obnovení / cooldown“; “crafting” = „výroba předmětů“.
+        - “nerf/buff” = „oslabení/posílení“; “grind” = „opakované hraní kvůli
+          postupu / farmení“; “wipe” = „vyhlazení týmu / všichni padli“;
+          “clutch” = „rozhodující moment / zvládnout to pod tlakem“; “camp”
+          = „kempařit“; “push” = „zatlačit / vyrazit do útoku“.
+        - Russian „катка“ = „zápas / hra“; „тащить“ = „táhnout tým / nést
+          tým“; „затащить“ = „urvat výhru / zvládnout rozhodující moment“;
+          „лут“ = „loot / kořist / výbava“; „прокачать“ = „vylepšit / vyexpit“;
+          „слился“ = „vycouval / vzdal to“. Use gamer slang only in gaming context.
+
+        FILM, SERIES AND STORYTELLING
+        - “plot” = „děj“; “plot twist” = „dějový zvrat“; “foreshadowing” =
+          „náznak budoucí události“; “character development” = „vývoj postavy“;
+          “voice-over” = „komentář / voice-over“; “recap” = „shrnutí“;
+          “spoiler” = „vyzrazení děje“; “finale” = „finále / závěrečný díl“.
+        - Russian „сюжет“ = „děj“; „развязка“ = „rozuzlení“; „предыстория“ =
+          „minulost / příběh na pozadí“; „озвучка“ = „dabing“; „персонаж“ =
+          „postava“. Keep established titles and proper names unchanged.
+
+        SPORT AND LIVE COMMENTARY
+        - “he's out” may mean „je venku / je vyřazený / je mimo“; “he's hurt”
+          = „je zraněný / něco ho bolí“; “he's rocked” = „je otřesený / dostal
+          tvrdý zásah“; “he's down” = „je na zemi“; “the fight is over” =
+          „je konec zápasu“; “walk-off” = „odchod po vítězství / odkráčel po
+          ukončení zápasu“ only when the context supports it.
+        - “take him down” = „dostat ho na zem / strhnout ho“; “back him up”
+          = „zatlačit ho dozadu / krýt ho“; “keep your hands up” = „drž ruce
+          nahoře“; “he's fading” = „docházejí mu síly“; “he's got nothing left”
+          = „už nemá z čeho brát“. Do not invent a technique or result.
+        - Russian „нокаут“ = „knockout“; „добивание“ = „dorážení / údery po
+          pádu“; „сдаётся“ = „vzdává se“; „судья остановил бой“ = „rozhodčí
+          ukončil zápas“; „держит дистанцию“ = „hlídá si odstup“.
+
+        TECHNOLOGY, WORK AND GENERAL KNOWLEDGE
+        - “issue” = „problém / záležitost / téma“; “feature” = „funkce“;
+          “update” = „aktualizace“; “release” = „vydání / verze“; “support”
+          = „podpora / podporovat“; “performance” = „výkon“; “account“ =
+          „účet“; “charge” = „účtovat / nabíjet / obvinit“.
+        - “run” may mean „běžet / spustit / provozovat“; “drive” may mean
+          „řídit / pohon / disk“; “case” may mean „případ / pouzdro“; “current”
+          may mean „aktuální / proud“; “right” may mean „správně / pravý /
+          právo“. Select the domain-specific sense.
+        - Russian „система“ = „systém“; „сбой“ = „výpadek / chyba“;
+          „настройки“ = „nastavení“; „обновление“ = „aktualizace“;
+          „поддержка“ = „podpora“; „учётная запись“ = „uživatelský účet“.
+          Do not confuse „заряд“ (náboj/nabití) with „зарплата“ (plat).
+
+        DICTIONARY USE RULES
+        - This phrasebook is a contextual aid, not a command to insert these
+          expressions. Never force a glossary entry where it changes the meaning.
+        - Prefer established Czech terminology used by ordinary native speakers
+          and relevant communities. Keep one term consistent within the same scene.
+        - When a source phrase is incomplete, do not complete it from this list.
+          Translate only what is audible; never hallucinate a likely continuation.
+        - Preserve names, numbers, negation, who performs an action, and whether
+          something is a question, command, joke, or statement.
+
         EVERYDAY CONVERSATION AND GENERAL CONTENT
         Handle ordinary speech, family conversations, friendships, arguments,
         romance, humour, work, school, travel, interviews, news, documentaries,
