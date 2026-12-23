@@ -54,6 +54,7 @@ import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.ui.theme.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
@@ -481,21 +482,26 @@ fun FloatingCinemaSubtitles(
     onDrag: (Float, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val showDualSubtitles by DubbingSessionRepository.showDualSubtitles.collectAsState()
     val translatedTextFlow = remember {
         DubbingSessionRepository.floatingSubtitleText.sample(OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS)
     }
-    val sourceTextFlow = remember {
-        DubbingSessionRepository.liveSourceSubtitleText.sample(OVERLAY_SOURCE_SAMPLE_INTERVAL_MS)
+    // Do not collect or sample the source-caption stream when dual captions are off.
+    val sourceTextFlow = remember(showDualSubtitles) {
+        if (showDualSubtitles) {
+            DubbingSessionRepository.liveSourceSubtitleText.sample(OVERLAY_SOURCE_SAMPLE_INTERVAL_MS)
+        } else {
+            flowOf("")
+        }
     }
     val liveSubtitleText by translatedTextFlow.collectAsState(
         initial = DubbingSessionRepository.floatingSubtitleText.value
     )
     val liveSourceSubtitleText by sourceTextFlow.collectAsState(
-        initial = DubbingSessionRepository.liveSourceSubtitleText.value
+        initial = if (showDualSubtitles) DubbingSessionRepository.liveSourceSubtitleText.value else ""
     )
     val pageNumber by DubbingSessionRepository.floatingSubtitlePageNumber.collectAsState()
     val pageCount by DubbingSessionRepository.floatingSubtitlePageCount.collectAsState()
-    val showDualSubtitles by DubbingSessionRepository.showDualSubtitles.collectAsState()
     var sourceExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(liveSourceSubtitleText.isEmpty()) {
@@ -505,7 +511,7 @@ fun FloatingCinemaSubtitles(
     Box(
         modifier = Modifier
             .padding(horizontal = 16.dp)
-            .widthIn(min = 200.dp, max = 340.dp)
+            .widthIn(min = 240.dp, max = 340.dp)
             .clip(RoundedCornerShape(12.dp))
             // A subtitle-style dark scrim is cheaper to draw than the former
             // animated gradient card and keeps text readable over bright games.
