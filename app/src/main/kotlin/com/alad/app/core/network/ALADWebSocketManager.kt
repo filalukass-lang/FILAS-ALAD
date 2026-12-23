@@ -517,7 +517,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 // Keep language-specific instructions aligned with the selected target language.
                 val voiceDeliveryInstruction =
                     "Use the selected Gemini synthetic voice preset consistently for the whole session: " +
-                        "$voicePersona. Deliver the Czech naturally and expressively, with real variation " +
+                        "$voicePersona. Deliver the selected target language naturally and expressively, with real variation " +
                         "in emotion, energy, urgency, warmth, confidence, sarcasm, pauses and emphasis " +
                         "according to the original performance. Do not sound like a flat announcer. " +
                         "This one fixed preset is shared by all speakers in the session; distinguish " +
@@ -538,11 +538,14 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     "Keep each speaker distinct without exaggeration, invented accents or added stage directions. " +
                     voiceDeliveryInstruction +
                     "Use natural spoken register appropriate to the scene, not forced slang. " +
-                    "For low-latency live dubbing, start speaking as soon as the first short, " +
-                    "coherent phrase is confidently understood. Do not wait for the full sentence, " +
-                    "speaker turn, or paragraph when an earlier natural clause can be translated " +
-                    "accurately. Prefer short complete clauses, never guess unfinished words, and " +
-                    "continue smoothly with the next phrase without repeating earlier content."
+                    "For live dubbing, do not treat an audio chunk boundary as a sentence boundary. " +
+                    "Use the continuing conversation and all available utterance context. " +
+                    "Speak promptly when a complete, meaningful clause is clear, but never turn a " +
+                    "fragment into a guessed sentence. If the speaker is mid-sentence, preserve only " +
+                    "the meaning that is actually audible and continue naturally when more speech " +
+                    "arrives. Never invent names, actions, results, subjects or endings. " +
+                    "Do not replace uncertain source words with plausible commentary. " +
+                    "Avoid duplicate clauses when audio chunks overlap."
 
                 // Use a dedicated native-language profile for each supported target.
                 val targetLanguageInstruction =
