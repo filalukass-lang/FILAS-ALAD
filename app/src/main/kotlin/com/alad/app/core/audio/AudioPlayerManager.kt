@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -28,12 +27,9 @@ class AudioPlayerManager(private val context: Context) {
     private val trackLock = Any()
 
     private val playerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    // A real-time translator must not play minutes-old speech after an output stall.
-    // Drop the oldest queued chunks when the device cannot keep up.
-    private val audioChannel = Channel<ByteArray>(
-        capacity = MAX_QUEUED_AUDIO_CHUNKS,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
-    )
+    // Preserve the order of generated speech. A bounded suspending queue applies
+    // backpressure instead of silently deleting the beginning of spoken phrases.
+    private val audioChannel = Channel<ByteArray>(capacity = MAX_QUEUED_AUDIO_CHUNKS)
     private var playbackJob: Job? = null
 
     private var initialMusicVolume: Int = -1
@@ -54,7 +50,7 @@ class AudioPlayerManager(private val context: Context) {
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         // Keep a small number of model parts queued. Do not split a complete
         // returned speech part into tiny frames here: it may arrive in one burst.
-        private const val MAX_QUEUED_AUDIO_CHUNKS = 4
+        private const val MAX_QUEUED_AUDIO_CHUNKS = 12
         private const val WRITE_STALL_TIMEOUT_MS = 1200L
         private const val WRITE_RETRY_DELAY_MS = 5L
         private const val MIN_TRACK_BUFFER_BYTES = 4096
@@ -265,11 +261,13 @@ class AudioPlayerManager(private val context: Context) {
         }
     }
 
-    fun playAudioData(data: ByteArray) {
+    suspend fun playAudioData(data: ByteArray) {
         if (!isStarted || data.isEmpty()) return
-        val result = audioChannel.trySend(data)
-        if (result.isFailure) {
-            Log.w(TAG, "Audio output queue is closed; dropping audio chunk")
+        try {
+            audioChannel.send(data)
+        } catch (_: kotlinx.coroutines.channels.ClosedSendChannelException) {
+            // Normal during shutdown: do not report a player stop as an audio failure.
+            Log.d(TAG, "Audio output queue closed while stopping the player")
         }
     }
 
