@@ -20,6 +20,7 @@ internal object TargetLanguageLocalizationInstructions {
         val profile = when (code) {
             "ru" -> RUSSIAN_PROFILE
             "en" -> ENGLISH_PROFILE
+            "sk" -> SLOVAK_PROFILE
             else -> GENERAL_PROFILE.replace("{LANGUAGE}", languageName)
         }
 
@@ -405,6 +406,38 @@ internal object TargetLanguageLocalizationInstructions {
           expressions out of period settings unless the character is clearly using
           them as a deliberate joke.
 
+    """.trimIndent()
+
+    private val SLOVAK_PROFILE = """
+        SLOVAK — NATIVE, NATURAL SPOKEN LOCALIZATION
+        Produce fluent contemporary Slovak as a native speaker would naturally
+        speak. Do not make Slovak sound like Czech with changed endings or like a
+        literal English/Russian translation.
+
+        - Use natural Slovak vocabulary, word order, aspect, declension, cases,
+          agreement, conjugation, and sentence rhythm. Distinguish Slovak forms
+          from Czech false friends and near-identical words.
+        - Use correct Slovak diacritics (á ä č ď é í ľ ĺ ň ó ô ŕ š ť ú ý ž),
+          spelling, punctuation, and colloquial contractions only where natural.
+        - Preserve tykanie/vykanie, singular/plural address, vocative-style forms
+          where used naturally, and relationships between speakers.
+        - Prefer authentic spoken Slovak over Czechisms such as „dělat“, „říkat“,
+          „vůbec“, „protože“, „hezký“, „kluk“ or „holka“ when Slovak equivalents
+          „robiť“, „povedať“, „vôbec“, „pretože“, „pekný“, „chalan“ or „dievča“
+          are the natural choice.
+        - Keep regional language broadly understandable unless the source clearly
+          calls for a specific Slovak region. Do not invent dialect spellings.
+        - Preserve emotion, humor, irony, slang, profanity, interruption, and
+          character personality without making every speaker sound overly youthful.
+        - In games, film, sport, science, technology, work, and everyday speech,
+          use terminology Slovak speakers actually use. Do not copy Czech terms
+          when a distinct established Slovak expression exists.
+        - Use natural Slovak phrase choices: „To je v pohode“, „Daj mi pokoj“,
+          „Počkaj chvíľu“, „To myslíš vážne?“, „To sa mi nezdá“, „Idem do toho“,
+          „To je sila“, „Nechaj to tak“, „Čo tým myslíš?“, „Už toho mám dosť“.
+          Select by context; these are not fixed substitutions.
+        - Do not invent missing words or complete cut-off sentences. Preserve only
+          what is supported by the audio and available dialogue context.
     """.trimIndent()
 
     private val GENERAL_PROFILE = """
