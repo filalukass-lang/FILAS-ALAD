@@ -21,7 +21,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Volatile
     private var webSocket: WebSocket? = null
 
-    var onBinaryMessageReceived: ((ByteArray) -> Unit)? = null
+    var onBinaryMessageReceived: (suspend (ByteArray) -> Unit)? = null
     var onTextMessageReceived: ((String) -> Unit)? = null
     var onSourceTextReceived: ((String) -> Unit)? = null
     var onTurnComplete: (() -> Unit)? = null
@@ -35,7 +35,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         // Keep only 200ms in the app worker queue and 500ms during setup.
         private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 2
         private const val MAX_PENDING_AUDIO_CHUNKS = 5
-        private const val MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS = 8
+        private const val MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS = 24
         // Cap OkHttp's unsent WebSocket audio backlog near one second.
         private const val MAX_WEBSOCKET_QUEUE_BYTES = 48L * 1024L
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
@@ -598,10 +598,9 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             capacity = MAX_CAPTURE_SEND_QUEUE_CHUNKS,
             onBufferOverflow = BufferOverflow.DROP_OLDEST
         )
-        val outputChannel = Channel<String>(
-            capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
-        )
+        // Do not discard older translated speech if decoding briefly falls behind.
+        // The downstream suspending player queue provides bounded backpressure.
+        val outputChannel = Channel<String>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         inputAudioChannel = channel
@@ -653,7 +652,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         val channel = outputAudioDecodeChannel ?: return
         val result = channel.trySend(base64Audio)
         if (result.isFailure) {
-            Log.w(TAG, "Translated audio decode queue is closed; dropping output part")
+            Log.e(TAG, "Translated audio decode queue is full or closed; output part could not be queued")
         }
     }
 
