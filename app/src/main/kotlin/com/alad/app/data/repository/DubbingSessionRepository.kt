@@ -29,7 +29,7 @@ object DubbingSessionRepository {
 
     // Floating subtitles behave like real captions: at most two readable lines
     // are shown at once, then the next page advances automatically.
-    private const val FLOATING_PAGE_MAX_CHARS = 60
+    private const val FLOATING_PAGE_MAX_CHARS = 56
     private const val FLOATING_PAGE_BASE_MS = 1_250L
     private const val FLOATING_PAGE_PER_CHAR_MS = 22L
     private const val FLOATING_PAGE_MIN_MS = 1_900L
