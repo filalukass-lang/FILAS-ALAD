@@ -110,7 +110,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
      */
     @Synchronized
     fun updateVoicePersona(voicePersona: String) {
-        val normalized = voicePersona.takeIf { it.isNotBlank() } ?: "AUTO"
+        val normalized = voicePersona.takeIf { it.isNotBlank() } ?: "Algieba"
         if (normalized == currentVoicePersona || manuallyDisconnected) return
 
         currentVoicePersona = normalized
