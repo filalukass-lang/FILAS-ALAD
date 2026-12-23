@@ -38,7 +38,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private var isSetupComplete = false
 
     @Volatile
-    private var currentVoicePersona = "AUTO"
+    private var currentVoicePersona = "Algieba"
 
     @Volatile
     private var currentTargetLang = "cs"
@@ -77,13 +77,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         apiKey: String,
         sourceLang: String,
         targetLang: String,
-        voicePersona: String = "AUTO",
+        voicePersona: String = "Algieba",
         dubbingMode: String = "HYBRID",
         targetDialect: String = ""
     ) {
         currentApiKey = apiKey
         currentTargetLang = targetLang
-        currentVoicePersona = voicePersona.takeIf { it.isNotBlank() } ?: "AUTO"
+        currentVoicePersona = voicePersona.takeIf { it.isNotBlank() } ?: "Algieba"
         currentTargetDialect = targetDialect
 
         manuallyDisconnected = false
@@ -450,16 +450,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 // Gemini accepts translation-focused system guidance only at session setup.
                 // Keep language-specific instructions aligned with the selected target language.
                 val voiceDeliveryInstruction =
-                    if (voicePersona.equals("AUTO", ignoreCase = true)) {
-                        "Do not force a single synthetic narrator voice. Preserve each original speaker's " +
-                            "recognizable vocal character, natural timbre, pitch range, cadence, accent and " +
-                            "expressive delivery as closely as this translation model supports. Keep speakers " +
-                            "distinct. This is style preservation, not a guarantee of exact voice cloning. "
-                    } else {
-                        "Use the selected Gemini voice preset consistently: $voicePersona. Preserve each " +
-                            "speaker's personality and acting through phrasing, timing and emotion as far as " +
-                            "this one output voice allows. Do not claim an exact source-voice clone. "
-                    }
+                    "Use the selected Gemini synthetic voice preset consistently for the whole session: " +
+                        "$voicePersona. Deliver the Czech naturally and expressively, with real variation " +
+                        "in emotion, energy, urgency, warmth, confidence, sarcasm, pauses and emphasis " +
+                        "according to the original performance. Do not sound like a flat announcer. " +
+                        "This one fixed preset is shared by all speakers in the session; distinguish " +
+                        "their personalities through wording and acting, but do not claim to clone any " +
+                        "individual speaker's exact voice. "
 
                 val baseTranslationInstruction =
                     "You are a professional real-time interpreter. Translate the spoken content faithfully " +
