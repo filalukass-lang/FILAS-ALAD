@@ -335,9 +335,12 @@ class AudioPlayerManager(private val context: Context) {
             // integer system steps. The saved hardware baseline remains untouched.
             val ratio = if (isMuted) 0f else volumeRatio.coerceIn(0f, 1f)
             val perceptualRatio = ratio * ratio
-            val targetVolume = (initialMusicVolume * perceptualRatio)
-                .roundToInt()
-                .coerceIn(0, maxMusicVolume)
+            val targetVolume = when {
+                ratio <= 0f || initialMusicVolume <= 0 -> 0
+                else -> (initialMusicVolume * perceptualRatio)
+                    .roundToInt()
+                    .coerceIn(1, maxMusicVolume)
+            }
 
             manager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
             val actualVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
