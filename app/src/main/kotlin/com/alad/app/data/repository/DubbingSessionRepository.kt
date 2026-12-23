@@ -221,12 +221,16 @@ object DubbingSessionRepository {
             floatingSubtitlePageJob?.cancel()
             floatingSubtitlePageJob = null
             floatingSubtitlePageIndex = 0
-            }
+        }
 
         floatingSubtitleTurnText = if (updatedTurnText.length > FLOATING_TURN_MAX_CHARS) {
             val overflow = updatedTurnText.length - FLOATING_TURN_MAX_CHARS
             val boundary = updatedTurnText.indexOf(' ', overflow)
-            if (boundary >= 0) updatedTurnText.substring(boundary + 1) else updatedTurnText.takeLast(FLOATING_TURN_MAX_CHARS)
+            if (boundary >= 0) {
+                updatedTurnText.substring(boundary + 1)
+            } else {
+                updatedTurnText.takeLast(FLOATING_TURN_MAX_CHARS)
+            }
         } else {
             updatedTurnText
         }
