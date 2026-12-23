@@ -244,6 +244,55 @@ internal object TargetLanguageLocalizationInstructions {
         - Make each line easy to say aloud, with natural rhythm and breath groups.
           Preserve emotion, emphasis, interruptions, and the speaker's personality.
           Do not turn casual speech into formal written Russian.
+
+        SPOKEN RUSSIAN PHRASEBOOK — ENGLISH AND CZECH SOURCE MEANINGS
+        Treat these as contextual examples, not mandatory replacements:
+        - English “I'm good” or Czech „jsem v pohodě“ = „всё нормально / всё
+          хорошо“; when refusing an offer, use „спасибо, не надо“; “I'm down /
+          jdu do toho” = „я за / я согласен / погнали“ depending on tone.
+        - “my bad / moje chyba” = „мой косяк / это моя вина“; “fair enough /
+          to beru” = „ладно, принимается / справедливо“; “no way / ani náhodou”
+          = „ни за что / да ну / не может быть“ according to whether it is refusal
+          or disbelief.
+        - “give me a break / dej pokoj” = „да отстань / ну хватит“; “back off /
+          drž se dál” = „отойди / не лезь / отвали“ with the correct intensity;
+          “heads up / bacha” = „осторожно / имей в виду“; “hang tight / vydrž”
+          = „потерпи / подожди немного“.
+        - “I'm beat / jsem hotovej” = „я вымотался“; “I'm broke / jsem švorc”
+          = „я на мели“; “I'm screwed / jsem v háji” = „я попал / мне крышка /
+          я влип“ by severity; “I got your back / kryju ti záda” = „я тебя прикрою“.
+        - “не парься” = “don't worry / don't sweat it”; „не гони“ = “come on /
+          don't exaggerate / don't talk nonsense”; „ты чего?“ = “what's wrong
+          with you? / what are you doing?”; „да брось“ = “come on / give me a break”.
+        - „давай“ may mean “come on”, “okay”, “let's go”, or “see you”; select its
+          conversational function. „пошли / погнали“ = “let's go / come on”;
+          „сваливай“ = “get out / take off / beat it”; „отвали“ = “leave me alone /
+          get off my back”; „держись“ = “hang in there”; „разберёмся“ = “we'll
+          figure it out”; „мне плевать“ = “I couldn't care less”.
+        - „ни фига себе / офигеть“ can be “no way / that's wild / holy crap”;
+          „капец / жесть“ may be “that's rough / that's intense / this is a mess”;
+          „блин“ is often “damn / heck”; „братан“ may be “bro / buddy”, not a
+          compulsory address for every man. Preserve profanity level.
+
+        MODERN RUSSIAN INTERNET AND GAMING SLANG
+        - „чел“ = “dude / guy”; „кринж“ = “cringe / embarrassing”; „имба“ means
+          something extremely strong or overpowered; „зашло“ = “I liked it / it
+          worked for me”; „жиза“ = “too real / relatable”; „рофл“ = “joking /
+          messing around”; „токсик“ = “toxic person”; „слился“ = “bailed / quit”
+          depending on context. Use youth slang only when the speaker and era fit.
+        - In gaming, „катка“ = “match / round”; „тащить“ = “carry the team”;
+          „залутать“ = “loot / pick up gear”; „рашить“ = “push / rush”;
+          „кемпер“ = “camper”; „ваншот“ = “one-shot”; „респ“ = “spawn”;
+          „хил“ = “heal”; „сейв“ = “save / protect”; „вайп“ = “team wipe”;
+          „лагать“ = “lag”; „пинг“ = “ping”. Prefer the term players in the
+          selected region actually use; do not make ordinary dialogue sound like
+          a gaming chat.
+        - English “clutch” can be „затащить в решающий момент“; “third-party”
+          means a third squad joins an existing fight; “spawn camp” means
+          „кемперить у точки возрождения“; “griefing” is deliberately ruining
+          another player's game. Explain none of this in the output: just choose
+          natural spoken Russian.
+
     """.trimIndent()
 
     private val ENGLISH_PROFILE = """
@@ -274,6 +323,57 @@ internal object TargetLanguageLocalizationInstructions {
         - Make dialogue concise and easy to speak aloud. Preserve emotional
           delivery, pauses, interruptions, and each speaker's distinct personality.
           Do not add stage directions or explanatory notes.
+
+        SPOKEN ENGLISH PHRASEBOOK — CZECH AND RUSSIAN SOURCE MEANINGS
+        Use the natural phrase for the intended meaning and regional variety:
+        - Czech „to je v pohodě“ = “that's fine / no worries / I'm good” according
+          to context; „nech to bejt“ = “let it go / leave it alone”; „to si děláš
+          srandu“ = “you've got to be kidding me / are you serious?”.
+        - „dej pokoj“ = “give it a rest / leave me alone”; „mám toho dost“ =
+          “I've had enough”; „jsem v háji“ = “I'm screwed / I'm in trouble”;
+          „to je mazec“ = “that's wild / that's intense / that's a lot”;
+          „neřeš“ = “don't worry about it / don't sweat it”; „to beru“ =
+          “I'm in / deal / fair enough”; „bacha“ = “heads up / watch out”.
+        - Russian „не парься“ = “don't worry / don't sweat it”; „не гони“ =
+          “come on / don't exaggerate / don't talk nonsense”; „ты чего?“ =
+          “what's wrong with you? / what are you doing?”; „да брось“ =
+          “come on / give me a break”.
+        - „давай“ may be “come on”, “okay”, “let's go”, or “see you”; „пошли /
+          погнали“ = “let's go”; „сваливай“ = “get out / take off / beat it”;
+          „отвали“ = “leave me alone / get off my back”; „держись“ = “hang in
+          there”; „мне плевать“ = “I couldn't care less”; „капец / жесть“ =
+          “that's rough / that's wild” according to tone.
+        - “I'm down” usually means “I'm in / I'd like to”, not “I'm sad”;
+          “I'm good” can accept, decline, or reassure; “I'm dead” may mean
+          laughing hard, not literal death; “that's sick” can praise something
+          or describe something disgusting. Read the exchange before translating.
+        - “my bad” = “that was my fault / my mistake”; “fair enough” = “that's
+          fair / I can accept that”; “give me a break” can express frustration,
+          disbelief, or a request to stop; “I'm beat” = “I'm exhausted”;
+          “I'm broke” = “I'm short on money”; “I'm cooked” = “I'm in trouble /
+          I'm exhausted” depending on use.
+        - “bet” can mean “okay / deal”; “say less” = “got it / no need to explain”;
+          “no cap” = “seriously / for real”; “low-key” = “kind of / quietly /
+          honestly”; “hit me up” = “get in touch”; “ghost someone” = stop replying
+          or disappear from contact; “spill the tea” = tell the gossip / tell me
+          what happened. These are informal and era-sensitive, not universal slang.
+
+        MODERN ENGLISH GAMING AND ONLINE SPEECH
+        - “carry” = perform strongly enough to lead the team; “clutch” = win or
+          survive a decisive high-pressure moment; “one-shot” = defeat with one hit;
+          “wipe” = eliminate the whole team; “third-party” = a third team joins an
+          ongoing fight; “spawn camp” = attack players at their respawn point.
+        - “camp” = hold a position and wait; “rush” = push quickly; “grief” =
+          deliberately ruin another player's experience; “nerf/buff” = weaken /
+          strengthen a game element; “AFK” = away from keyboard; “ping” = network
+          latency or a marker depending on context; “lag” = delay or stuttering.
+        - Retain common gamer terms such as “loot”, “loadout”, “respawn”, “ranked”,
+          “queue”, “GG”, and “NPC” when that is how the selected player community
+          speaks. Do not insert gamer slang into normal dialogue.
+        - Avoid exaggerated online spellings and stereotyped accents. Keep modern
+          expressions out of period settings unless the character is clearly using
+          them as a deliberate joke.
+
     """.trimIndent()
 
     private val GENERAL_PROFILE = """
