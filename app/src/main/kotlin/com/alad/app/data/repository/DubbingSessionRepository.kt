@@ -216,6 +216,7 @@ object DubbingSessionRepository {
     }
 
     private fun updateFloatingSubtitlePages(updatedTurnText: String, startsNewTurn: Boolean) {
+        val previousPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
         if (startsNewTurn) {
             floatingSubtitlePageJob?.cancel()
             floatingSubtitlePageJob = null
@@ -237,8 +238,14 @@ object DubbingSessionRepository {
         }
 
         floatingSubtitlePageIndex = floatingSubtitlePageIndex.coerceIn(0, floatingSubtitlePages.lastIndex)
+        val currentPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
         publishFloatingSubtitlePage()
-        scheduleFloatingSubtitleAdvance()
+
+        // New chunks may add future pages without changing the page currently
+        // being read. Do not restart its timer unless the visible text changed.
+        if (startsNewTurn || currentPage != previousPage || floatingSubtitlePageJob?.isActive != true) {
+            scheduleFloatingSubtitleAdvance()
+        }
     }
 
     fun appendSubtitleText(textChunk: String) {
