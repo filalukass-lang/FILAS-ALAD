@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -29,13 +30,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,9 +56,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
-// Audio amplitude is decorative only. Sample it slowly to avoid waking Compose
-// twenty times per second while a game is running.
-private const val OVERLAY_AMPLITUDE_SAMPLE_INTERVAL_MS = 160L
+// Text sampling is intentionally throttled; the control dock itself observes only
+// discrete session states and does not subscribe to the live audio-amplitude stream.
 private const val OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS = 100L
 private const val OVERLAY_SOURCE_SAMPLE_INTERVAL_MS = 180L
 private const val FLOATING_CAPTION_MAX_LINES = 2
@@ -102,9 +99,10 @@ class OverlayWidgetService : LifecycleService() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = 220
+            // Compact control dock sits on the right edge, out of the usual game HUD.
+            gravity = Gravity.TOP or Gravity.END
+            x = 12
+            y = 240
         }
 
         // 2. Subtitle Window Params (Bottom-center draggable)
@@ -133,7 +131,8 @@ class OverlayWidgetService : LifecycleService() {
                                     params = params,
                                     deltaX = dx,
                                     deltaY = dy,
-                                    bottomAnchored = false
+                                    bottomAnchored = false,
+                                    rightAnchored = true
                                 )
                             }
                         },
@@ -229,7 +228,8 @@ class OverlayWidgetService : LifecycleService() {
         params: WindowManager.LayoutParams,
         deltaX: Float,
         deltaY: Float,
-        bottomAnchored: Boolean
+        bottomAnchored: Boolean,
+        rightAnchored: Boolean = false
     ) {
         val metrics = DisplayMetrics()
         @Suppress("DEPRECATION")
@@ -247,7 +247,12 @@ class OverlayWidgetService : LifecycleService() {
         } else {
             val maxX = (metrics.widthPixels - viewWidth).coerceAtLeast(0)
             val maxY = (metrics.heightPixels - viewHeight).coerceAtLeast(0)
-            params.x = (params.x + deltaX.toInt()).coerceIn(0, maxX)
+            // With END gravity, moving right reduces the positive edge inset.
+            params.x = if (rightAnchored) {
+                (params.x - deltaX.toInt()).coerceIn(0, maxX)
+            } else {
+                (params.x + deltaX.toInt()).coerceIn(0, maxX)
+            }
             params.y = (params.y + deltaY.toInt()).coerceIn(0, maxY)
         }
 
@@ -279,202 +284,122 @@ fun FloatingControllerCapsule(
 ) {
     val isRunning by DubbingSessionRepository.isDubbingRunning.collectAsState()
     val isSubtitleVisible by DubbingSessionRepository.isSubtitleOverlayVisible.collectAsState()
-    val amplitudeFlow = remember {
-        DubbingSessionRepository.audioAmplitude.sample(OVERLAY_AMPLITUDE_SAMPLE_INTERVAL_MS)
-    }
-    val amplitude by amplitudeFlow.collectAsState(
-        initial = DubbingSessionRepository.audioAmplitude.value
-    )
+    val isDubbingMuted by DubbingSessionRepository.isDubbingMuted.collectAsState()
 
-    val haptic = LocalHapticFeedback.current
-
-    Row(
+    // A static edge dock replaces the animated capsule and live equalizer.
+    // It redraws only when one of the three actual control states changes.
+    Column(
         modifier = Modifier
-            .wrapContentSize()
-            .clip(CircleShape)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xEE0A3152),
-                        Color(0xF505243F)
-                    )
-                )
-            )
+            .width(58.dp)
+            .clip(RoundedCornerShape(19.dp))
+            .background(Color(0xEE151B24))
             .border(
-                BorderStroke(
-                    1.dp,
-                    if (isRunning) {
-                        Brush.linearGradient(listOf(NeonRose, NeonCoral))
-                    } else {
-                        Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.6f), NeonBlue.copy(alpha = 0.3f)))
-                    }
-                ),
-                shape = CircleShape
+                BorderStroke(1.dp, Color.White.copy(alpha = 0.13f)),
+                shape = RoundedCornerShape(19.dp)
             )
-            .padding(horizontal = 6.dp, vertical = 4.dp)
-            .pointerInput(Unit) {
-                detectDragGestures { change, dragAmount ->
-                    change.consume()
-                    onDrag(dragAmount.x, dragAmount.y)
-                }
-            },
-        verticalAlignment = Alignment.CenterVertically
+            .padding(horizontal = 6.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // 1. Play / Stop Button with Pulsing Halo
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(34.dp)
-        ) {
-            if (isRunning) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(NeonCoral.copy(alpha = 0.25f))
-                )
-            }
-
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            if (isRunning) listOf(NeonRose, NeonCoral) else listOf(NeonCyan, NeonBlue)
-                        )
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onToggle(isRunning)
-                    }
-            ) {
-                if (isRunning) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .background(Color.White, shape = RoundedCornerShape(2.dp))
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = stringResource(R.string.btn_start),
-                        tint = Color.White,
-                        modifier = Modifier.size(17.dp)
-                    )
-                }
-            }
-        }
-
-        // 2. If Running: Live Equalizer + Subtitle Toggle
-        if (isRunning) {
-            Spacer(modifier = Modifier.width(5.dp))
-
-            // 3-Bar Dynamic Equalizer
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-                modifier = Modifier.padding(horizontal = 2.dp)
-            ) {
-                val ampFactor = (amplitude * 1.5f).coerceIn(0.2f, 1f)
-                Box(
-                    modifier = Modifier
-                        .width(2.5.dp)
-                        .height((6 + 10 * ampFactor).dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(NeonCyan)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(2.5.dp)
-                        .height((8 + 12 * ampFactor).dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(NeonPurple)
-                )
-                Box(
-                    modifier = Modifier
-                        .width(2.5.dp)
-                        .height((5 + 8 * ampFactor).dp)
-                        .clip(RoundedCornerShape(1.dp))
-                        .background(NeonCyan)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(4.dp))
-
-            // Quick Mute Toggle Button
-            val isDubbingMuted by DubbingSessionRepository.isDubbingMuted.collectAsState()
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isDubbingMuted) NeonCoral.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.10f)
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        DubbingSessionRepository.toggleDubbingMute()
-                    }
-            ) {
-                Icon(
-                    imageVector = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = stringResource(
-                        if (isDubbingMuted) R.string.overlay_audio_enable else R.string.overlay_audio_mute
-                    ),
-                    tint = if (isDubbingMuted) NeonCoral else Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(5.dp))
-
-            // Subtitle Quick Toggle Button
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (isSubtitleVisible) NeonCyan.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.10f)
-                    )
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        DubbingSessionRepository.toggleSubtitleOverlayVisibility()
-                    }
-            ) {
-                Icon(
-                    imageVector = if (isSubtitleVisible) Icons.Default.Subtitles else Icons.Default.VisibilityOff,
-                    contentDescription = stringResource(
-                        if (isSubtitleVisible) R.string.overlay_subtitles_hide else R.string.overlay_subtitles_show
-                    ),
-                    tint = if (isSubtitleVisible) NeonCyan else Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.width(5.dp))
-
-        // 3. Compact Close 'X' Button
-        Box(
-            contentAlignment = Alignment.Center,
+        // Dedicated grip means normal taps never compete with drag recognition.
+        Row(
             modifier = Modifier
-                .size(24.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .clickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onClose()
-                }
+                .fillMaxWidth()
+                .height(25.dp)
+                .pointerInput(Unit) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        onDrag(dragAmount.x, dragAmount.y)
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = stringResource(R.string.close_widget_description),
-                tint = Color.White.copy(alpha = 0.75f),
-                modifier = Modifier.size(13.dp)
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(if (isRunning) Color(0xFF43D6C5) else Color(0xFF85909E))
+            )
+            Spacer(modifier = Modifier.width(5.dp))
+            Text(
+                text = "VOXO",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                maxLines = 1
             )
         }
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        FloatingDockButton(
+            icon = if (isRunning) Icons.Default.Stop else Icons.Default.PlayArrow,
+            description = stringResource(if (isRunning) R.string.btn_stop else R.string.btn_start),
+            tint = Color.White,
+            background = if (isRunning) Color(0xFF873B49) else Color(0xFF176B72),
+            onClick = { onToggle(isRunning) }
+        )
+
+        if (isRunning) {
+            Spacer(modifier = Modifier.height(6.dp))
+            FloatingDockButton(
+                icon = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                description = stringResource(
+                    if (isDubbingMuted) R.string.overlay_audio_enable else R.string.overlay_audio_mute
+                ),
+                tint = if (isDubbingMuted) Color(0xFFFFA1A9) else Color.White,
+                background = if (isDubbingMuted) Color(0xFF532D39) else Color(0xFF293644),
+                onClick = { DubbingSessionRepository.toggleDubbingMute() }
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+            FloatingDockButton(
+                icon = if (isSubtitleVisible) Icons.Default.Subtitles else Icons.Default.VisibilityOff,
+                description = stringResource(
+                    if (isSubtitleVisible) R.string.overlay_subtitles_hide else R.string.overlay_subtitles_show
+                ),
+                tint = if (isSubtitleVisible) Color(0xFF78E5DC) else Color(0xFFB5BFCA),
+                background = if (isSubtitleVisible) Color(0xFF174A4D) else Color(0xFF293644),
+                onClick = { DubbingSessionRepository.toggleSubtitleOverlayVisibility() }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        FloatingDockButton(
+            icon = Icons.Default.Close,
+            description = stringResource(R.string.close_widget_description),
+            tint = Color(0xFFABB5C1),
+            background = Color(0xFF242B35),
+            onClick = onClose,
+            buttonSize = 36
+        )
+    }
+}
+
+@Composable
+private fun FloatingDockButton(
+    icon: ImageVector,
+    description: String,
+    tint: Color,
+    background: Color,
+    onClick: () -> Unit,
+    buttonSize: Int = 44
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(buttonSize.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(background)
+            .clickable(onClick = onClick)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = tint,
+            modifier = Modifier.size(21.dp)
+        )
     }
 }
 
