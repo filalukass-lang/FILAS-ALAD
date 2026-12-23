@@ -30,30 +30,34 @@ class UserPreferencesRepository(private val context: Context) {
         const val MODE_AUDIO_ONLY = "AUDIO_ONLY"       // Voice dubbing only
         const val MODE_SUBTITLE_ONLY = "SUBTITLE_ONLY" // Live subtitles only (silent mode)
 
-        // AUTO omits speechConfig so Gemini can preserve the source speakers'
-        // natural vocal character instead of forcing one narrator voice.
-        const val DEFAULT_VOICE = "AUTO"
+        // Use an expressive, supported Gemini synthetic voice by default rather
+        // than source-speaker matching, which the user found too restrained.
+        const val DEFAULT_VOICE = "Algieba"
 
-        // These are supported Gemini prebuilt voice IDs, not VOXO display names.
+        // Six documented Gemini prebuilt voice IDs: three male and three female.
         val AVAILABLE_VOICES = listOf(
-            "AUTO",
-            "Puck",
-            "Charon",
-            "Aoede",
+            "Algieba",
+            "Despina",
             "Fenrir",
-            "Kore",
-            "Zephyr"
+            "Laomedeia",
+            "Charon",
+            "Gacrux"
         )
 
         private fun normalizeVoicePersona(savedVoice: String?): String = when (savedVoice) {
-            // Migrate the previous VOXO-only labels to real provider voice IDs.
-            // The old default Knox becomes AUTO, which is the best match for source-style dubbing.
-            "Knox" -> "AUTO"
-            "Riko" -> "Charon"
-            "Tova" -> "Aoede"
+            // Migrate legacy VOXO-only labels and earlier preset choices to the
+            // closest new documented preset. Existing unrelated settings remain intact.
+            "Riko" -> "Algieba"
+            "Tova" -> "Despina"
             "Mako" -> "Fenrir"
-            "Kira" -> "Kore"
-            "Fola" -> "Zephyr"
+            "Kira" -> "Laomedeia"
+            "Knox" -> "Charon"
+            "Fola" -> "Gacrux"
+            "AUTO" -> DEFAULT_VOICE
+            "Aoede" -> "Despina"
+            "Kore" -> "Gacrux"
+            "Puck" -> "Fenrir"
+            "Zephyr" -> "Laomedeia"
             else -> savedVoice?.takeIf { it in AVAILABLE_VOICES } ?: DEFAULT_VOICE
         }
     }
