@@ -555,8 +555,11 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                         TargetLanguageLocalizationInstructions.forTarget(targetLangCode)
                     }
 
+                val domainInstruction = DomainLocalizationInstructions.forTarget(targetLangCode)
+
                 val localizationInstruction =
                     baseTranslationInstruction + "\n\n" + targetLanguageInstruction +
+                    (if (domainInstruction.isNotBlank()) "\n\n" + domainInstruction else "") +
                     (if (dialectInstruction.isNotEmpty()) "\n\n" + dialectInstruction + "." else "") +
                     "\nMaintain clear, natural pacing and high intelligibility."
 
