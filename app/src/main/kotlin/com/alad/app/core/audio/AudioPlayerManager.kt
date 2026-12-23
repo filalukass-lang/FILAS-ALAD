@@ -42,6 +42,11 @@ class AudioPlayerManager(private val context: Context) {
     @Volatile
     private var isStarted: Boolean = false
 
+    private var playbackStartedAtMs: Long = 0L
+
+    @Volatile
+    private var firstOutputWriteLogged: Boolean = false
+
     companion object {
         private const val TAG = "AudioPlayerManager"
         private const val SAMPLE_RATE = 24000
@@ -65,6 +70,8 @@ class AudioPlayerManager(private val context: Context) {
     fun start() {
         if (isStarted) return
         isStarted = true
+        playbackStartedAtMs = SystemClock.elapsedRealtime()
+        firstOutputWriteLogged = false
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         try {
@@ -211,6 +218,15 @@ class AudioPlayerManager(private val context: Context) {
                 written > 0 -> {
                     offset += written
                     lastProgressAt = SystemClock.elapsedRealtime()
+                    if (!firstOutputWriteLogged) {
+                        firstOutputWriteLogged = true
+                        val firstWriteDelay = if (playbackStartedAtMs > 0L) {
+                            lastProgressAt - playbackStartedAtMs
+                        } else {
+                            -1L
+                        }
+                        Log.i(TAG, "First translated PCM reached AudioTrack after " + firstWriteDelay + "ms")
+                    }
                 }
 
                 written == 0 -> {
