@@ -27,6 +27,15 @@ object DubbingSessionRepository {
     private const val SUBTITLE_CLEAR_MIN_MS = 2_800L
     private const val SUBTITLE_CLEAR_MAX_MS = 5_800L
 
+    // Floating subtitles behave like real captions: at most two readable lines
+    // are shown at once, then the next page advances automatically.
+    private const val FLOATING_PAGE_MAX_CHARS = 76
+    private const val FLOATING_PAGE_BASE_MS = 1_250L
+    private const val FLOATING_PAGE_PER_CHAR_MS = 22L
+    private const val FLOATING_PAGE_MIN_MS = 1_900L
+    private const val FLOATING_PAGE_MAX_MS = 3_100L
+    private const val FLOATING_TURN_MAX_CHARS = 1_800
+
     private val _isDubbingRunning = MutableStateFlow(false)
     val isDubbingRunning: StateFlow<Boolean> = _isDubbingRunning.asStateFlow()
 
@@ -36,9 +45,25 @@ object DubbingSessionRepository {
     private val _connectionStatus = MutableStateFlow("Disconnected")
     val connectionStatus: StateFlow<String> = _connectionStatus.asStateFlow()
 
-    // Live translated subtitle text
+    // Full live transcript for the main app screen.
     private val _liveSubtitleText = MutableStateFlow("")
     val liveSubtitleText: StateFlow<String> = _liveSubtitleText.asStateFlow()
+
+    // Paged two-line caption text used only by the floating subtitle overlay.
+    private val _floatingSubtitleText = MutableStateFlow("")
+    val floatingSubtitleText: StateFlow<String> = _floatingSubtitleText.asStateFlow()
+
+    private val _floatingSubtitlePageNumber = MutableStateFlow(0)
+    val floatingSubtitlePageNumber: StateFlow<Int> = _floatingSubtitlePageNumber.asStateFlow()
+
+    private val _floatingSubtitlePageCount = MutableStateFlow(0)
+    val floatingSubtitlePageCount: StateFlow<Int> = _floatingSubtitlePageCount.asStateFlow()
+
+    private var floatingSubtitleTurnText = ""
+    private var floatingSubtitlePages: List<String> = emptyList()
+    private var floatingSubtitlePageIndex = 0
+    private var floatingSubtitleTurnComplete = false
+    private var floatingSubtitlePageJob: Job? = null
 
     // Live source audio transcript text (for dual subtitle display)
     private val _liveSourceSubtitleText = MutableStateFlow("")
@@ -111,39 +136,138 @@ object DubbingSessionRepository {
         }
     }
 
+    private fun mergeSubtitleChunk(current: String, incoming: String): String {
+        if (current.isEmpty()) return incoming
+        return when {
+            incoming.startsWith(current, ignoreCase = true) -> incoming
+            current.startsWith(incoming, ignoreCase = true) || current.endsWith(incoming, ignoreCase = true) -> current
+            current.endsWith(" ") || incoming.startsWith(" ") ||
+                incoming.startsWith(",") || incoming.startsWith(".") ||
+                incoming.startsWith("!") || incoming.startsWith("?") ||
+                incoming.startsWith(";") || incoming.startsWith(":") -> current + incoming
+            else -> "$current $incoming"
+        }
+    }
+
+    private fun splitFloatingSubtitlePages(text: String): List<String> {
+        val normalized = text.replace(Regex("\\s+"), " ").trim()
+        if (normalized.isEmpty()) return emptyList()
+
+        val pages = mutableListOf<String>()
+        var start = 0
+        while (start < normalized.length) {
+            var end = (start + FLOATING_PAGE_MAX_CHARS).coerceAtMost(normalized.length)
+            if (end < normalized.length) {
+                val wordBreak = normalized.lastIndexOf(' ', end)
+                if (wordBreak > start + 32) end = wordBreak
+            }
+
+            val page = normalized.substring(start, end).trim()
+            if (page.isNotEmpty()) pages += page
+            start = end
+            while (start < normalized.length && normalized[start].isWhitespace()) start++
+        }
+        return pages
+    }
+
+    private fun publishFloatingSubtitlePage() {
+        val page = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
+        if (page == null) {
+            _floatingSubtitleText.value = ""
+            _floatingSubtitlePageNumber.value = 0
+            _floatingSubtitlePageCount.value = 0
+            return
+        }
+
+        _floatingSubtitleText.value = page
+        _floatingSubtitlePageNumber.value = floatingSubtitlePageIndex + 1
+        _floatingSubtitlePageCount.value = floatingSubtitlePages.size
+    }
+
+    private fun clearFloatingSubtitlePages() {
+        floatingSubtitlePageJob?.cancel()
+        floatingSubtitlePageJob = null
+        floatingSubtitleTurnText = ""
+        floatingSubtitlePages = emptyList()
+        floatingSubtitlePageIndex = 0
+        floatingSubtitleTurnComplete = false
+        _floatingSubtitleText.value = ""
+        _floatingSubtitlePageNumber.value = 0
+        _floatingSubtitlePageCount.value = 0
+    }
+
+    private fun scheduleFloatingSubtitleAdvance() {
+        floatingSubtitlePageJob?.cancel()
+        val currentPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex) ?: return
+        val displayDuration = (FLOATING_PAGE_BASE_MS + currentPage.length * FLOATING_PAGE_PER_CHAR_MS)
+            .coerceIn(FLOATING_PAGE_MIN_MS, FLOATING_PAGE_MAX_MS)
+
+        floatingSubtitlePageJob = repositoryScope.launch {
+            delay(displayDuration)
+
+            if (floatingSubtitlePageIndex < floatingSubtitlePages.lastIndex) {
+                floatingSubtitlePageIndex++
+                publishFloatingSubtitlePage()
+                scheduleFloatingSubtitleAdvance()
+            } else if (floatingSubtitleTurnComplete) {
+                clearFloatingSubtitlePages()
+            } else {
+                // More text may still arrive. Keep this final page visible until
+                // another page or the explicit turn-complete event is received.
+                floatingSubtitlePageJob = null
+            }
+        }
+    }
+
+    private fun updateFloatingSubtitlePages(updatedTurnText: String, startsNewTurn: Boolean) {
+        if (startsNewTurn) {
+            floatingSubtitlePageJob?.cancel()
+            floatingSubtitlePageJob = null
+            floatingSubtitlePageIndex = 0
+            floatingSubtitleTurnComplete = false
+        }
+
+        floatingSubtitleTurnText = if (updatedTurnText.length > FLOATING_TURN_MAX_CHARS) {
+            val overflow = updatedTurnText.length - FLOATING_TURN_MAX_CHARS
+            val boundary = updatedTurnText.indexOf(' ', overflow)
+            if (boundary >= 0) updatedTurnText.substring(boundary + 1) else updatedTurnText.takeLast(FLOATING_TURN_MAX_CHARS)
+        } else {
+            updatedTurnText
+        }
+
+        floatingSubtitlePages = splitFloatingSubtitlePages(floatingSubtitleTurnText)
+        if (floatingSubtitlePages.isEmpty()) {
+            clearFloatingSubtitlePages()
+            return
+        }
+
+        floatingSubtitlePageIndex = floatingSubtitlePageIndex.coerceIn(0, floatingSubtitlePages.lastIndex)
+        publishFloatingSubtitlePage()
+        scheduleFloatingSubtitleAdvance()
+    }
+
     fun appendSubtitleText(textChunk: String) {
         val trimmed = textChunk.trim()
         if (trimmed.isEmpty()) return
 
-        if (isNewTurn) {
-            isNewTurn = false
-            _liveSubtitleText.value = trimmed
-        } else {
-            val current = _liveSubtitleText.value
-            val updated = if (current.isEmpty()) {
-                trimmed
-            } else if (trimmed.startsWith(current, ignoreCase = true)) {
-                trimmed
-            } else if (current.startsWith(trimmed, ignoreCase = true) || current.endsWith(trimmed, ignoreCase = true)) {
-                current
-            } else {
-                if (current.endsWith(" ") || trimmed.startsWith(" ") || trimmed.startsWith(",") || trimmed.startsWith(".")) {
-                    current + trimmed
-                } else {
-                    "$current $trimmed"
-                }
-            }
+        val startsNewTurn = isNewTurn
+        if (startsNewTurn) isNewTurn = false
 
-            _liveSubtitleText.value = if (updated.length > 180) {
-                val spaceIndex = updated.indexOf(' ', updated.length - 130)
-                if (spaceIndex != -1) updated.substring(spaceIndex + 1) else updated.takeLast(130)
-            } else {
-                updated
-            }
+        val updatedTurnText = mergeSubtitleChunk(
+            current = if (startsNewTurn) "" else floatingSubtitleTurnText,
+            incoming = trimmed
+        )
+
+        // Keep the main screen transcript bounded as before, while the floating
+        // caption pager keeps a separately bounded turn buffer for readable pages.
+        _liveSubtitleText.value = if (updatedTurnText.length > 180) {
+            val spaceIndex = updatedTurnText.indexOf(' ', updatedTurnText.length - 130)
+            if (spaceIndex != -1) updatedTurnText.substring(spaceIndex + 1) else updatedTurnText.takeLast(130)
+        } else {
+            updatedTurnText
         }
 
-        // Each incoming text update restarts an idle timer. This also covers sessions
-        // where the server does not deliver a turnComplete event reliably.
+        updateFloatingSubtitlePages(updatedTurnText, startsNewTurn)
         scheduleTranslatedSubtitleClear()
     }
 
@@ -186,6 +310,7 @@ object DubbingSessionRepository {
     fun onTurnComplete() {
         isNewTurn = true
         isNewSourceTurn = true
+        floatingSubtitleTurnComplete = _floatingSubtitleText.value.isNotBlank()
 
         // Append callbacks normally already armed these timers. Only arm a fallback
         // when a turn completes without a corresponding text update.
@@ -195,6 +320,9 @@ object DubbingSessionRepository {
         if (sourceSubtitleClearJob?.isActive != true) {
             scheduleSourceSubtitleClear()
         }
+        if (floatingSubtitleTurnComplete && floatingSubtitlePageJob?.isActive != true) {
+            scheduleFloatingSubtitleAdvance()
+        }
     }
 
     fun clearSubtitle() {
@@ -202,6 +330,7 @@ object DubbingSessionRepository {
         translatedSubtitleClearJob = null
         sourceSubtitleClearJob?.cancel()
         sourceSubtitleClearJob = null
+        clearFloatingSubtitlePages()
         _liveSubtitleText.value = ""
         _liveSourceSubtitleText.value = ""
         isNewTurn = true
