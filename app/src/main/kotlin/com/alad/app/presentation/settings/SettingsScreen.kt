@@ -340,20 +340,17 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val voiceGroups = listOf(
-                            stringResource(R.string.voice_category_original) to listOf(
-                                Triple("AUTO", stringResource(R.string.voice_auto), stringResource(R.string.voice_recommended))
-                            ),
                             stringResource(R.string.voice_category_film) to listOf(
-                                Triple("Charon", stringResource(R.string.voice_charon), stringResource(R.string.voice_preset)),
-                                Triple("Aoede", stringResource(R.string.voice_aoede), stringResource(R.string.voice_preset))
+                                Triple("Algieba", stringResource(R.string.voice_algieba), stringResource(R.string.voice_gender_male)),
+                                Triple("Despina", stringResource(R.string.voice_despina), stringResource(R.string.voice_gender_female))
                             ),
                             stringResource(R.string.voice_category_game) to listOf(
-                                Triple("Fenrir", stringResource(R.string.voice_fenrir), stringResource(R.string.voice_preset)),
-                                Triple("Kore", stringResource(R.string.voice_kore), stringResource(R.string.voice_preset))
+                                Triple("Fenrir", stringResource(R.string.voice_fenrir), stringResource(R.string.voice_gender_male)),
+                                Triple("Laomedeia", stringResource(R.string.voice_laomedeia), stringResource(R.string.voice_gender_female))
                             ),
                             stringResource(R.string.voice_category_universal) to listOf(
-                                Triple("Puck", stringResource(R.string.voice_puck), stringResource(R.string.voice_preset)),
-                                Triple("Zephyr", stringResource(R.string.voice_zephyr), stringResource(R.string.voice_preset))
+                                Triple("Charon", stringResource(R.string.voice_charon), stringResource(R.string.voice_gender_male)),
+                                Triple("Gacrux", stringResource(R.string.voice_gacrux), stringResource(R.string.voice_gender_female))
                             )
                         )
 
