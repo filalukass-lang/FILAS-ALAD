@@ -80,7 +80,7 @@ class AudioPlayerManager(private val context: Context) {
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 initialAccessibilityVolume = manager.getStreamVolume(AudioManager.STREAM_ACCESSIBILITY)
-                maxAccessibilityVolume = manager.getStreamMaxVolume(AudioManager.STREAM_ACCESSIBILITY).coerceAtLeast(1)
+                maxAccessibilityVolume = manager.getStreamMaxVolume(AudioManager.STREAM_ACCESSIBILITY)
                 configureAccessibilityOutputVolume()
             }
 
