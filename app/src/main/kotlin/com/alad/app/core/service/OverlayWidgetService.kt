@@ -63,6 +63,7 @@ import kotlinx.coroutines.launch
 private const val OVERLAY_AMPLITUDE_SAMPLE_INTERVAL_MS = 160L
 private const val OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS = 100L
 private const val OVERLAY_SOURCE_SAMPLE_INTERVAL_MS = 180L
+private const val FLOATING_CAPTION_MAX_LINES = 2
 
 class OverlayWidgetService : LifecycleService() {
 
@@ -627,7 +628,7 @@ fun FloatingCinemaSubtitles(
                     lineHeight = 22.sp,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
-                    maxLines = 2,
+                    maxLines = FLOATING_CAPTION_MAX_LINES,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .fillMaxWidth()
