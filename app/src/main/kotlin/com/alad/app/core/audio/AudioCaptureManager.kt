@@ -23,7 +23,7 @@ class AudioCaptureManager {
         const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         val MIN_BUFFER_SIZE = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        const val CHUNK_SIZE = 1280 // 40ms of 16kHz 16-bit mono PCM for low-latency streaming
+        const val CHUNK_SIZE = 3200 // 100ms of 16kHz 16-bit mono PCM; Gemini 4 Live Translate recommends 100ms chunks
     }
 
     @SuppressLint("MissingPermission")
@@ -54,7 +54,7 @@ class AudioCaptureManager {
                 .setChannelMask(CHANNEL_CONFIG)
                 .build()
 
-            // Keep enough AudioRecord headroom for two 100ms chunks without a needlessly deep input buffer.
+            // Keep a shallow 200ms AudioRecord buffer: two model-recommended 100ms chunks.
             val bufferSize = maxOf(MIN_BUFFER_SIZE, CHUNK_SIZE * 2)
 
             val createdRecorder = AudioRecord.Builder()
