@@ -28,7 +28,7 @@
     <string name="help_content">1. Otevřete Nastavení a zadejte svůj klíč Gemini API.\n2. Vyberte jazyk dabingu a případně přízvuk.\n3. Zvolte hlas a režim dabingu.\n4. Nastavte hlasitost AI hlasu a původního zvuku.\n5. Klepněte na Spustit dabing a VOXO začne překládat v reálném čase.\n6. Pokud instalujete VOXO na Samsung s One UI 6 nebo novějším a instalace je blokována, může být nutné dočasně vypnout funkci Auto Blocker v nastavení zabezpečení.</string>
     <string name="close">Zavřít</string>
     <string name="voice_persona">Hlas AI dabingu</string>
-    <string name="voice_persona_desc">Použít projev původního mluvčího (doporučeno), nebo vybrat hlas Gemini.</string>
+    <string name="voice_persona_desc">Vyberte jeden výrazný syntetický hlas Gemini pro celý dabing.</string>
     <string name="voice_category_original">Původní mluvčí</string>
     <string name="voice_category_film">Film</string>
     <string name="voice_category_game">Hry</string>
@@ -36,12 +36,12 @@
     <string name="voice_auto">AUTO — Zachovat hlasový projev původního mluvčího, jak to model umožňuje</string>
     <string name="voice_recommended">DOPORUČENO</string>
     <string name="voice_preset">HLAS GEMINI</string>
-    <string name="voice_charon">Charon — hluboký a informativní</string>
-    <string name="voice_aoede">Aoede — lehký a výrazný</string>
-    <string name="voice_fenrir">Fenrir — energický a důrazný</string>
-    <string name="voice_kore">Kore — pevný a čistý</string>
-    <string name="voice_puck">Puck — živý a svižný</string>
-    <string name="voice_zephyr">Zephyr — jasný a čistý</string>
+    <string name="voice_algieba">Algieba — hladký, filmově znějící mužský hlas</string>
+    <string name="voice_despina">Despina — jemný a výrazný ženský hlas</string>
+    <string name="voice_fenrir">Fenrir — energický, výrazný mužský hlas</string>
+    <string name="voice_laomedeia">Laomedeia — živý a temperamentní ženský hlas</string>
+    <string name="voice_charon">Charon — klidný, jistý mužský hlas</string>
+    <string name="voice_gacrux">Gacrux — zralejší, vyrovnaný ženský hlas</string>
     <string name="dubbing_mode">Režim dabingu</string>
     <string name="mode_hybrid">Hlas + titulky</string>
     <string name="mode_audio_only">Pouze zvuk</string>
