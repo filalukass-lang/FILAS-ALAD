@@ -482,6 +482,13 @@ fun FloatingCinemaSubtitles(
     onDrag: (Float, Float) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val overlayVisible by DubbingSessionRepository.isSubtitleOverlayVisible.collectAsState()
+    val dubbingRunning by DubbingSessionRepository.isDubbingRunning.collectAsState()
+
+    // The Window remains attached for instant re-show, but its hidden content
+    // releases live text collectors to avoid invisible Compose work.
+    if (!overlayVisible || !dubbingRunning) return
+
     val showDualSubtitles by DubbingSessionRepository.showDualSubtitles.collectAsState()
     val translatedTextFlow = remember {
         DubbingSessionRepository.floatingSubtitleText.sample(OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS)
