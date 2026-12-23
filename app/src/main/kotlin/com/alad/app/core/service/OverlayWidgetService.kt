@@ -8,8 +8,6 @@ import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,15 +32,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,7 +57,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
-private const val OVERLAY_UI_SAMPLE_INTERVAL_MS = 50L
+// Audio amplitude is decorative only. Sample it slowly to avoid waking Compose
+// twenty times per second while a game is running.
+private const val OVERLAY_AMPLITUDE_SAMPLE_INTERVAL_MS = 160L
+private const val OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS = 100L
+private const val OVERLAY_SOURCE_SAMPLE_INTERVAL_MS = 180L
 
 class OverlayWidgetService : LifecycleService() {
 
@@ -277,7 +278,7 @@ fun FloatingControllerCapsule(
     val isRunning by DubbingSessionRepository.isDubbingRunning.collectAsState()
     val isSubtitleVisible by DubbingSessionRepository.isSubtitleOverlayVisible.collectAsState()
     val amplitudeFlow = remember {
-        DubbingSessionRepository.audioAmplitude.sample(OVERLAY_UI_SAMPLE_INTERVAL_MS)
+        DubbingSessionRepository.audioAmplitude.sample(OVERLAY_AMPLITUDE_SAMPLE_INTERVAL_MS)
     }
     val amplitude by amplitudeFlow.collectAsState(
         initial = DubbingSessionRepository.audioAmplitude.value
@@ -404,10 +405,10 @@ fun FloatingControllerCapsule(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isDubbingMuted) NeonCoral.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f)
+                        if (isDubbingMuted) NeonCoral.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.10f)
                     )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -416,22 +417,24 @@ fun FloatingControllerCapsule(
             ) {
                 Icon(
                     imageVector = if (isDubbingMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = stringResource(R.string.mute_dubbing_description),
+                    contentDescription = stringResource(
+                        if (isDubbingMuted) R.string.overlay_audio_enable else R.string.overlay_audio_mute
+                    ),
                     tint = if (isDubbingMuted) NeonCoral else Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
 
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(5.dp))
 
             // Subtitle Quick Toggle Button
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(26.dp)
+                    .size(30.dp)
                     .clip(CircleShape)
                     .background(
-                        if (isSubtitleVisible) NeonCyan.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f)
+                        if (isSubtitleVisible) NeonCyan.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.10f)
                     )
                     .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -440,14 +443,16 @@ fun FloatingControllerCapsule(
             ) {
                 Icon(
                     imageVector = if (isSubtitleVisible) Icons.Default.Subtitles else Icons.Default.VisibilityOff,
-                    contentDescription = stringResource(R.string.toggle_subtitles_description),
+                    contentDescription = stringResource(
+                        if (isSubtitleVisible) R.string.overlay_subtitles_hide else R.string.overlay_subtitles_show
+                    ),
                     tint = if (isSubtitleVisible) NeonCyan else Color.White.copy(alpha = 0.5f),
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(5.dp))
 
         // 3. Compact Close 'X' Button
         Box(
@@ -477,19 +482,20 @@ fun FloatingCinemaSubtitles(
     onDismiss: () -> Unit
 ) {
     val translatedTextFlow = remember {
-        DubbingSessionRepository.liveSubtitleText.sample(OVERLAY_UI_SAMPLE_INTERVAL_MS)
+        DubbingSessionRepository.floatingSubtitleText.sample(OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS)
     }
     val sourceTextFlow = remember {
-        DubbingSessionRepository.liveSourceSubtitleText.sample(OVERLAY_UI_SAMPLE_INTERVAL_MS)
+        DubbingSessionRepository.liveSourceSubtitleText.sample(OVERLAY_SOURCE_SAMPLE_INTERVAL_MS)
     }
     val liveSubtitleText by translatedTextFlow.collectAsState(
-        initial = DubbingSessionRepository.liveSubtitleText.value
+        initial = DubbingSessionRepository.floatingSubtitleText.value
     )
     val liveSourceSubtitleText by sourceTextFlow.collectAsState(
         initial = DubbingSessionRepository.liveSourceSubtitleText.value
     )
+    val pageNumber by DubbingSessionRepository.floatingSubtitlePageNumber.collectAsState()
+    val pageCount by DubbingSessionRepository.floatingSubtitlePageCount.collectAsState()
     val showDualSubtitles by DubbingSessionRepository.showDualSubtitles.collectAsState()
-    val connectionStatus by DubbingSessionRepository.connectionStatus.collectAsState()
     var sourceExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(liveSourceSubtitleText.isEmpty()) {
@@ -499,28 +505,14 @@ fun FloatingCinemaSubtitles(
     Box(
         modifier = Modifier
             .padding(horizontal = 16.dp)
-            .widthIn(min = 220.dp, max = 340.dp)
-            .animateContentSize()
-            .clip(RoundedCornerShape(20.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        Color(0xF00A3152),
-                        Color(0xF705243F)
-                    )
-                )
-            )
+            .widthIn(min = 200.dp, max = 340.dp)
+            .clip(RoundedCornerShape(12.dp))
+            // A subtitle-style dark scrim is cheaper to draw than the former
+            // animated gradient card and keeps text readable over bright games.
+            .background(Color(0xE6000000))
             .border(
-                BorderStroke(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            NeonCyan.copy(alpha = 0.45f),
-                            NeonPurple.copy(alpha = 0.25f)
-                        )
-                    )
-                ),
-                shape = RoundedCornerShape(20.dp)
+                BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
+                shape = RoundedCornerShape(12.dp)
             )
             .pointerInput(Unit) {
                 detectDragGestures { change, dragAmount ->
@@ -528,116 +520,106 @@ fun FloatingCinemaSubtitles(
                     onDrag(dragAmount.x, dragAmount.y)
                 }
             }
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Column {
-            // Header Bar with Status Dot + Drag Handle + Close
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(bottom = 6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(if (connectionStatus == "Gemini Ready" || liveSubtitleText.isNotEmpty()) NeonCyan else NeonCoral)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(if (liveSubtitleText.isNotEmpty()) NeonCyan else Color.White.copy(alpha = 0.45f))
+                )
+                Text(
+                    text = "VOXO",
+                    color = Color.White.copy(alpha = 0.58f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.sp
+                )
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                if (pageCount > 1) {
                     Text(
-                        text = stringResource(R.string.widget_subtitles_title),
-                        color = NeonCyan,
+                        text = "$pageNumber/$pageCount",
+                        color = Color.White.copy(alpha = 0.65f),
                         fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.sp
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
-                // Drag indicator / handle
-                Box(
-                    modifier = Modifier
-                        .width(28.dp)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(1.5.dp))
-                        .background(Color.White.copy(alpha = 0.20f))
-                )
-
-                // Minimize icon
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(18.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
                         .clickable { onDismiss() }
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = stringResource(R.string.hide_subtitles_description),
-                        tint = TextSecondary,
-                        modifier = Modifier.size(12.dp)
+                        tint = Color.White.copy(alpha = 0.65f),
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
 
-            // Subtitle Content (Dual display if available)
-            if (liveSubtitleText.isNotEmpty() || (showDualSubtitles && liveSourceSubtitleText.isNotEmpty())) {
-                if (showDualSubtitles && liveSourceSubtitleText.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .widthIn(max = 308.dp)
-                            .padding(bottom = if (liveSubtitleText.isNotEmpty()) 5.dp else 0.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable { sourceExpanded = !sourceExpanded }
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "EN",
-                            color = NeonCyan.copy(alpha = 0.9f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = liveSourceSubtitleText,
-                            color = TextSecondary.copy(alpha = 0.85f),
-                            fontSize = 11.sp,
-                            lineHeight = 14.sp,
-                            fontWeight = FontWeight.Normal,
-                            maxLines = if (sourceExpanded) 4 else 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 260.dp)
-                        )
-                        Text(
-                            text = if (sourceExpanded) "−" else "+",
-                            color = TextSecondary.copy(alpha = 0.7f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 5.dp)
-                        )
-                    }
-                }
-
-                if (liveSubtitleText.isNotEmpty()) {
+            if (showDualSubtitles && liveSourceSubtitleText.isNotEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 3.dp, bottom = if (liveSubtitleText.isNotEmpty()) 5.dp else 0.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .clickable { sourceExpanded = !sourceExpanded }
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                ) {
                     Text(
-                        text = liveSubtitleText,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 4,
+                        text = "EN",
+                        color = NeonCyan.copy(alpha = 0.9f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = liveSourceSubtitleText,
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp,
+                        fontWeight = FontWeight.Normal,
+                        maxLines = if (sourceExpanded) 3 else 1,
                         overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(
-                            shadow = Shadow(
-                                color = Color.Black.copy(alpha = 0.85f),
-                                offset = Offset(1f, 1f),
-                                blurRadius = 3f
-                            )
-                        ),
-                        modifier = Modifier.widthIn(max = 308.dp)
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = if (sourceExpanded) "−" else "+",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(start = 5.dp)
                     )
                 }
+            }
+
+            if (liveSubtitleText.isNotEmpty()) {
+                Text(
+                    text = liveSubtitleText,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (showDualSubtitles && liveSourceSubtitleText.isNotEmpty()) 0.dp else 2.dp)
+                )
             }
         }
     }
