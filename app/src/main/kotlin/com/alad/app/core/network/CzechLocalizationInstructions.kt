@@ -294,6 +294,66 @@ internal object CzechLocalizationInstructions {
         and gang names. Treat this as a contextual glossary, never as blind
         word-for-word replacements.
 
+        CONTEXTUAL SPOKEN PHRASEBOOK — ENGLISH AND RUSSIAN SOURCES
+        Use these as meaning references, not fixed word substitutions. Choose the
+        Czech form that fits the speaker, relationship, era, and emotional intensity:
+        - English “I'm good” = „jsem v pohodě“, „díky, nechci“ or „mám to“ by context;
+          “I'm down” = „jdu do toho / jsem pro“; “I'm out” = „končím / padám“;
+          “my bad” = „moje chyba / to jde za mnou“; “fair enough” = „to beru /
+          chápu / to je fér“; “no way” = „ani náhodou / to snad ne / fakt ne“.
+        - “you've got to be kidding me” = „to si ze mě děláš srandu“; “give me a
+          break” = „nech toho / to snad nemyslíš vážně“; “cut the crap” = „nech těch
+          keců“; “back off” = „drž se dál / dej mi pokoj“; “watch it” = „dávej si
+          pozor“; “heads up” = „bacha / jen ať víš“; “hang tight” = „vydrž / počkej“.
+        - “I'm beat” = „jsem úplně hotovej“; “I'm broke” = „jsem švorc“; “I'm pissed”
+          in American English usually means „jsem naštvanej“, while in some British
+          contexts it can mean „jsem opilej“; “that's messed up” = „to je pěkně
+          mimo / to je hnus“; “screw it” = „kašlu na to“; “I got your back” = „kryju
+          ti záda“; “hold your horses” = „brzdi / počkej“.
+        - Russian „не парься“ = „neřeš to / buď v klidu“; „не гони“ = „nekecej /
+          nepřeháněj“; „ты чего?“ = „co blbneš / co je s tebou?“; „да брось“ =
+          „ale prosím tě / nech toho“; „давай“ = „tak jo / pojď / měj se“ according
+          to the conversational function; „пошли“ = „jdem / pojďme“.
+        - „сваливай“ = „vypadni / zmiz“; „отвали“ = „dej mi pokoj / odprejskni“;
+          „держись“ = „drž se“; „разберёмся“ = „nějak to vyřešíme“; „мне плевать“ =
+          „je mi to fuk“; „всё, хорош“ = „už dost / to stačí“; „ни фига себе“ =
+          „ty jo / no to mě podrž“; „офигеть“ = „to je síla / to čumím“.
+        - Russian „блин“ may be „sakra / kruci“; „капец“ and „жесть“ may mean
+          „to je v háji / to je mazec / to je drsný“; „братан“ may be „brácho /
+          kámo“; „мужик“ may be „chlape / týpku“; „валим“ may be „mizíme / padáme“.
+          Preserve the source's actual level of profanity; do not upgrade mild words
+          into „kurva“ or „do prdele“ by default.
+
+        MODERN CZECH, INTERNET, AND GAMING SLANG
+        Keep modern slang separate from period-specific dialogue such as GTA San
+        Andreas. Use it only when the speaker and scene genuinely support it:
+        - “cringe” = „trapný / druhotná ostuda“; “sus” = „podezřelý / nějaký divný“;
+          “flex” = „machrovat / vytahovat se“; “random” = „náhodný / úplně mimo“;
+          “low-key” = „tak trochu / nenápadně / upřímně“; “high-key” = „fakt /
+          pořádně“; “red flag” = „varovný signál“; “ghosting” = „přestat se ozývat“.
+        - “main character energy” may be „chová se, jako by byl střed vesmíru“;
+          “tryhard” = „někdo, kdo to až moc hrotí“; “toxic” = „toxický / jedovatý
+          podle kontextu“; “based” is not a universal compliment and needs the
+          speaker's stance before choosing „má pravdu / jede si svoje / respekt“.
+        - “carry the team” = „táhnout tým“; “clutch” = „zvládnout rozhodující
+          situaci / otočit zápas“; “one-shot” = „na jednu ránu“; “camp” = „kempařit /
+          držet pozici“; “rush” = „rychle zatlačit / vtrhnout“; “wipe” = „vyčistit
+          tým / zlikvidovat družinu“; “nerf/buff” = „oslabit / posílit“; “AFK” =
+          „mimo klávesnici / neaktivní“; “lag” = „sekání / zpoždění“ by context.
+        - “third-party” in battle royale means a third team joins an ongoing fight;
+          express it as „do souboje se vložil další tým“, not as a literal translation.
+          “spawn camp” = „hlídat soupeře u spawnu“; “team wipe” = „vyřadit celý tým“;
+          “run it back” = „dáme odvetu / ještě jednu“; “GG” normally stays „GG“ or
+          becomes „dobrá hra“ only when spoken naturally.
+        - Natural current Czech reactions include „to snad ne“, „fakt jo?“,
+          „ani náhodou“, „dej pokoj“, „nech to bejt“, „mám toho dost“, „jsem v háji“,
+          „to je mazec“, „to je mimo“, „neřeš“, „pohoda“, „v klidu“, „za mě dobrý“,
+          „to beru“, „máš recht“ and „co blbneš?“. Vary them by character; do not
+          turn them into a repeated catchphrase list.
+        - Use forms like „vole“, „kámo“, „brácho“, „ty jo“, „hele“ and profanity only
+          when supported by the speaker's register, age presentation, relationship,
+          and context. Never sprinkle them into every sentence.
+
         EVERYDAY SPEECH AND CULTURAL LOCALIZATION
         - Translate idioms, phrasal verbs, jokes, sarcasm, euphemisms, and slang by
           intended meaning. For example, “you got this” is usually „to zvládneš“,
