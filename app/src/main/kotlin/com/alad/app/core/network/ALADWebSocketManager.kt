@@ -31,14 +31,12 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         private const val TAG = "ALADWebSocketManager"
         private const val GEMINI_WS_URL =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        // AudioRecord supplies 40ms PCM frames. This bounded worker queue keeps
-        // Base64/JSON encoding off the urgent capture thread and caps extra latency.
-        private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 3
-        // Hold only a short window until Gemini confirms session setup.
-        private const val MAX_PENDING_AUDIO_CHUNKS = 8
-        // At 16kHz mono PCM + Base64/JSON this is only a few seconds of queued input.
-        // Restart the socket before its internal queue can become minutes behind.
-        private const val MAX_WEBSOCKET_QUEUE_BYTES = 96L * 1024L
+        // Gemini 4 Live Translate recommends 100ms PCM input chunks.
+        // Keep only 200ms in the app worker queue and 500ms during setup.
+        private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 2
+        private const val MAX_PENDING_AUDIO_CHUNKS = 5
+        // Cap OkHttp's unsent WebSocket audio backlog near one second.
+        private const val MAX_WEBSOCKET_QUEUE_BYTES = 48L * 1024L
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
         // Keep outages recoverable for live speech; stale input is discarded instead of replayed.
         private const val RECONNECT_MAX_DELAY_MS = 5_000L
@@ -276,9 +274,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 ?: json.optJSONObject("server_content")
 
             if (serverContent != null) {
-                // Decode and enqueue translated PCM before doing subtitle/transcript
-                // callbacks. Text pagination is useful, but must never delay the first
-                // audible translated samples on the WebSocket listener thread.
+                // Publish text immediately. The old order decoded potentially large
+                // Base64 audio parts first, delaying the first subtitle on the UI.
                 val outputTranscription = serverContent.optJSONObject("outputTranscription")
                     ?: serverContent.optJSONObject("output_transcription")
                 val canonicalTranslatedText = outputTranscription?.optString("text", "").orEmpty()
@@ -289,17 +286,37 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 val parts = modelTurn?.optJSONArray("parts")
                 val fallbackTextChunks = mutableListOf<String>()
 
-                if (parts != null) {
+                // Collect optional text parts before touching any audio payload.
+                if (parts != null && !hasCanonicalOutputTranscription) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
-
-                        if (part.has("text") && !hasCanonicalOutputTranscription) {
+                        if (part.has("text")) {
                             val textDelta = part.optString("text", "")
                             if (textDelta.isNotEmpty()) {
                                 fallbackTextChunks += textDelta
                             }
                         }
+                    }
+                }
 
+                if (hasCanonicalOutputTranscription) {
+                    onTextMessageReceived?.invoke(canonicalTranslatedText)
+                } else {
+                    fallbackTextChunks.forEach { onTextMessageReceived?.invoke(it) }
+                }
+
+                val inputTranscription = serverContent.optJSONObject("inputTranscription")
+                    ?: serverContent.optJSONObject("input_transcription")
+                val sourceText = inputTranscription?.optString("text", "").orEmpty()
+                if (sourceText.isNotEmpty()) {
+                    onSourceTextReceived?.invoke(sourceText)
+                }
+
+                // Only after captions have been handed off, decode/enqueue translated
+                // PCM. The audio path itself is unchanged and remains streaming.
+                if (parts != null) {
+                    for (i in 0 until parts.length()) {
+                        val part = parts.getJSONObject(i)
                         val inlineData = part.optJSONObject("inlineData")
                             ?: part.optJSONObject("inline_data")
                         if (inlineData != null) {
@@ -319,21 +336,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                             }
                         }
                     }
-                }
-
-                // Subtitle/transcript callbacks run only after any audio in this
-                // server message has been handed to the independent playback queue.
-                if (hasCanonicalOutputTranscription) {
-                    onTextMessageReceived?.invoke(canonicalTranslatedText)
-                } else {
-                    fallbackTextChunks.forEach { onTextMessageReceived?.invoke(it) }
-                }
-
-                val inputTranscription = serverContent.optJSONObject("inputTranscription")
-                    ?: serverContent.optJSONObject("input_transcription")
-                val sourceText = inputTranscription?.optString("text", "").orEmpty()
-                if (sourceText.isNotEmpty()) {
-                    onSourceTextReceived?.invoke(sourceText)
                 }
 
                 val turnComplete = serverContent.optBoolean("turnComplete", false)
