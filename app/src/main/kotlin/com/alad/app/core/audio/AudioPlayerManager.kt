@@ -5,8 +5,10 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,8 +37,13 @@ class AudioPlayerManager(private val context: Context) {
     )
     private var playbackJob: Job? = null
 
+    // The original video/game uses STREAM_MUSIC. VOXO speech is routed through
+    // STREAM_ACCESSIBILITY so the two output levels can be controlled separately.
     private var initialMusicVolume: Int = -1
     private var maxMusicVolume: Int = 15
+    private var initialAccessibilityVolume: Int = -1
+    private var maxAccessibilityVolume: Int = 15
+    private var accessibilityVolumeConfigured: Boolean = false
 
     @Volatile
     private var isStarted: Boolean = false
@@ -67,10 +74,19 @@ class AudioPlayerManager(private val context: Context) {
         audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
 
         try {
-            initialMusicVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: -1
-            maxMusicVolume = audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15
+            val manager = audioManager ?: error("AudioManager unavailable")
+            initialMusicVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+            maxMusicVolume = manager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                initialAccessibilityVolume = manager.getStreamVolume(AudioManager.STREAM_ACCESSIBILITY)
+                maxAccessibilityVolume = manager.getStreamMaxVolume(AudioManager.STREAM_ACCESSIBILITY).coerceAtLeast(1)
+                configureAccessibilityOutputVolume()
+            }
+
+            Log.i(TAG, "Audio mixer initialized with independent media and speech output streams")
         } catch (e: Exception) {
-            Log.w(TAG, "Could not query STREAM_MUSIC volume", e)
+            Log.e(TAG, "Could not initialize independent media/speech volume streams", e)
         }
 
         // VOXO is a speech overlay mixed over a foreground game's audio. Do not
@@ -99,10 +115,46 @@ class AudioPlayerManager(private val context: Context) {
         }
     }
 
+    /**
+     * Accessibility output is its own Android volume stream. Some devices leave
+     * that stream at zero even while media volume is audible, which makes the
+     * translated AudioTrack effectively silent. Seed it from the user's current
+     * media volume for this dubbing session, then restore its original value.
+     */
+    private fun configureAccessibilityOutputVolume() {
+        val manager = audioManager ?: return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            initialMusicVolume < 0 ||
+            initialAccessibilityVolume < 0 ||
+            maxMusicVolume <= 0 ||
+            maxAccessibilityVolume <= 0
+        ) {
+            Log.w(TAG, "Independent accessibility volume stream is unavailable")
+            return
+        }
+
+        val mediaLevel = initialMusicVolume.toFloat() / maxMusicVolume.toFloat()
+        val targetAccessibilityVolume = (mediaLevel * maxAccessibilityVolume)
+            .roundToInt()
+            .coerceIn(0, maxAccessibilityVolume)
+
+        try {
+            manager.setStreamVolume(AudioManager.STREAM_ACCESSIBILITY, targetAccessibilityVolume, 0)
+            val actual = manager.getStreamVolume(AudioManager.STREAM_ACCESSIBILITY)
+            accessibilityVolumeConfigured = actual == targetAccessibilityVolume
+            Log.i(TAG, "VOXO speech stream volume configured and verified")
+            if (!accessibilityVolumeConfigured) {
+                Log.w(TAG, "Device did not apply the requested accessibility volume; translated speech may be quiet")
+            }
+        } catch (e: Exception) {
+            accessibilityVolumeConfigured = false
+            Log.e(TAG, "Could not set independent VOXO speech volume", e)
+        }
+    }
+
     private fun createAudioAttributes(): AudioAttributes {
-        // Keep VOXO speech on Android's accessibility guidance usage instead of
-        // STREAM_MUSIC. The original video/game can then be ducked independently
-        // without applying the same system media-stream attenuation to Czech speech.
+        // Route VOXO to the dedicated accessibility output stream. The stream
+        // volume is initialized separately and restored when the session stops.
         return AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
@@ -258,34 +310,45 @@ class AudioPlayerManager(private val context: Context) {
     fun setDubbingAudio(volume: Float, isMuted: Boolean) {
         currentVolume = volume.coerceIn(0f, 1f)
         isDubbingMuted = isMuted
-        val targetHardwareVolume = if (isMuted) 0f else currentVolume
+        val targetTrackGain = if (isMuted) 0f else currentVolume
+
         try {
             synchronized(trackLock) {
-                audioTrack?.setVolume(targetHardwareVolume)
+                audioTrack?.setVolume(targetTrackGain)
             }
+            Log.d(TAG, "VOXO speech gain updated")
         } catch (e: Exception) {
-            Log.e(TAG, "Error setting dubbing volume", e)
+            Log.e(TAG, "Error setting translated speech gain", e)
         }
     }
 
     fun setOriginalMediaAudio(volumeRatio: Float, isMuted: Boolean) {
+        val manager = audioManager ?: return
+        if (initialMusicVolume < 0 || maxMusicVolume <= 0) {
+            Log.w(TAG, "Original media volume is unavailable; leaving the system volume unchanged")
+            return
+        }
+
         try {
-            // A captured value of 0 is intentional and must not be replaced by a fallback.
-            val baseVol = if (initialMusicVolume >= 0) initialMusicVolume else (maxMusicVolume * 0.7f).toInt()
-            val targetVolume = if (isMuted) {
-                0
+            // Use a perceptual curve: the lower half of the slider gets finer
+            // control, so 30% means distinctly quieter rather than 30% of the
+            // integer system steps. The saved hardware baseline remains untouched.
+            val ratio = if (isMuted) 0f else volumeRatio.coerceIn(0f, 1f)
+            val perceptualRatio = ratio * ratio
+            val targetVolume = (initialMusicVolume * perceptualRatio)
+                .roundToInt()
+                .coerceIn(0, maxMusicVolume)
+
+            manager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
+            val actualVolume = manager.getStreamVolume(AudioManager.STREAM_MUSIC)
+
+            if (actualVolume != targetVolume) {
+                Log.e(TAG, "Original media volume was not applied; device returned a different level")
             } else {
-                (baseVol * volumeRatio.coerceIn(0f, 1f)).toInt().coerceIn(0, maxMusicVolume)
-            }
-            audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
-            val appliedVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC)
-            if (appliedVolume != targetVolume) {
-                Log.w(TAG, "Original media volume request was $targetVolume, device applied $appliedVolume")
-            } else {
-                Log.d(TAG, "Original media volume set to $appliedVolume/$maxMusicVolume")
+                Log.i(TAG, "Original media volume applied and verified")
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Error adjusting STREAM_MUSIC volume", e)
+            Log.e(TAG, "Failed to adjust original media volume", e)
         }
     }
 
@@ -293,14 +356,7 @@ class AudioPlayerManager(private val context: Context) {
     fun stop() {
         isStarted = false
 
-        if (initialMusicVolume >= 0) {
-            try {
-                audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, initialMusicVolume, 0)
-            } catch (e: Exception) {
-                Log.w(TAG, "Error restoring STREAM_MUSIC volume", e)
-            }
-        }
-
+        // Stop VOXO playback before restoring the independent hardware streams.
         audioChannel.close()
         playbackJob?.cancel()
         playbackJob = null
@@ -316,5 +372,39 @@ class AudioPlayerManager(private val context: Context) {
                 Log.w(TAG, "Error stopping audioTrack", e)
             }
         }
+
+        // Always restore exactly the volume levels that were active before VOXO.
+        // This prevents a stopped translation from leaving either system stream changed.
+        audioManager?.let { manager ->
+            if (initialMusicVolume >= 0) {
+                try {
+                    manager.setStreamVolume(AudioManager.STREAM_MUSIC, initialMusicVolume, 0)
+                    Log.i(TAG, "Restored original media volume")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error restoring STREAM_MUSIC volume", e)
+                }
+            }
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                accessibilityVolumeConfigured &&
+                initialAccessibilityVolume >= 0
+            ) {
+                try {
+                    manager.setStreamVolume(
+                        AudioManager.STREAM_ACCESSIBILITY,
+                        initialAccessibilityVolume,
+                        0
+                    )
+                    Log.i(TAG, "Restored original accessibility volume")
+                } catch (e: Exception) {
+                    Log.e(TAG, "Error restoring accessibility speech volume", e)
+                }
+            }
+        }
+
+        initialMusicVolume = -1
+        initialAccessibilityVolume = -1
+        accessibilityVolumeConfigured = false
+        audioManager = null
     }
 }
