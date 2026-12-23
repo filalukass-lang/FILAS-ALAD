@@ -240,15 +240,17 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 ?: json.optJSONObject("server_content")
 
             if (serverContent != null) {
-                // 1. Output transcription: translated text for live subtitles.
+                // 1. Output transcription is the canonical subtitle source.
+                // Some Live responses can also contain text parts alongside the
+                // transcription event. Never append both representations of the
+                // same spoken line, or captions will visibly repeat words/clauses.
                 val outputTranscription = serverContent.optJSONObject("outputTranscription")
                     ?: serverContent.optJSONObject("output_transcription")
-                if (outputTranscription != null) {
-                    val translatedText = outputTranscription.optString("text", "")
-                    if (translatedText.isNotEmpty()) {
-                        Log.d(TAG, "Live subtitle output received")
-                        onTextMessageReceived?.invoke(translatedText)
-                    }
+                val canonicalTranslatedText = outputTranscription?.optString("text", "").orEmpty()
+                val hasCanonicalOutputTranscription = canonicalTranslatedText.isNotEmpty()
+                if (hasCanonicalOutputTranscription) {
+                    Log.d(TAG, "Live subtitle output transcription received")
+                    onTextMessageReceived?.invoke(canonicalTranslatedText)
                 }
 
                 // 2. Input transcription: source speech transcript.
@@ -269,7 +271,10 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
 
-                        if (part.has("text")) {
+                        // Model-turn text is a fallback only for responses that
+                        // did not provide outputTranscription in this server message.
+                        // Audio data below is always processed, regardless of caption mode.
+                        if (part.has("text") && !hasCanonicalOutputTranscription) {
                             val textDelta = part.optString("text", "")
                             if (textDelta.isNotEmpty()) {
                                 onTextMessageReceived?.invoke(textDelta)
