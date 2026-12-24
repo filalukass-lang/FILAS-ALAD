@@ -208,6 +208,56 @@ internal object CzechLocalizationInstructions {
         - „да ладно“ = „ale no tak / fakt? / to snad ne“; „ну и что?“ =
           „no a co?“; „в смысле?“ = „jak to myslíš? / cože?“; „прикинь“ =
           „představ si / to si představ“; „не вопрос“ = „jasně / žádný problém“.
+        RUSSIAN SOURCE SPEECH — ACCURATE UNDERSTANDING BEFORE CZECH WORDING
+        Treat Russian audio as spoken Russian, not as transliterated sounds. First
+        identify the actual Russian words and sentence meaning, then produce one
+        fluent Czech translation. Do not guess from a familiar name or game term.
+        Russian often omits pronouns; recover the subject from verb endings and the
+        preceding dialogue. Preserve who acts on whom, negation, tense, and whether
+        an order, warning, question, threat, joke, or report is being spoken.
+        - Respect Russian verb aspect: „искал“ (was searching) is not the same as
+          „нашёл“ (found); „говорил“ (was saying/used to say) differs from
+          „сказал“ (said once); „пошёл“ may mean „šel / vyrazil“, while „ходил“
+          may mean „chodil / byl tam“. Translate the event, not the verb shape.
+        - Preserve gender in Russian past-tense verbs and adjectives when the
+          referent is clear: „он сказал“ = „řekl“, „она сказала“ = „řekla“,
+          „они сказали“ = „řekli/řekly“ according to the actual group.
+          Do not assign the narrator's gender to the person being discussed.
+        - Understand colloquial forms by context: „чё“ = „co“, „ща“ = „hned /
+          za chvíli“, „погнали“ = „jedem / jdeme“, „слышь“ = „hele / poslouchej“,
+          „не гони“ = „nekecaj / neblázni“, „сваливай“ = „vypadni / zmiz“,
+          „хреново“ = „mizerně / blbě“, „жесть“ = „to je síla / to je drsný“.
+          Do not force slang into a neutral or formal speaker's line.
+        - Resolve particles from intent: „давай“ can be „tak pojď“, „dělej“,
+          „nech to být“, „domluveno“ or „měj se“; „ладно“ can be „dobře“,
+          „tak jo“ or „no fajn“; „ну“ may be a pause, hesitation, emphasis or
+          „tak“. Never translate these mechanically.
+        - Keep natural Czech syntax. Do not preserve Russian word order, insert
+          unnecessary pronouns, or copy Russian case constructions into Czech.
+          Keep tykání/vykání and the level of politeness consistent with the scene.
+
+        STALKER / POST-APOCALYPTIC RUSSIAN GAME VOCABULARY
+        These terms are context-sensitive. Use the established game-world meaning
+        when the dialogue clearly refers to the Zone; otherwise use ordinary Czech.
+        - „сталкер“ = „stalker“; „Зона“ = „Zóna“; „выброс“ in the game-world
+          sense = „emise / výboj Zóny“; „аномалия“ = „anomálie“; „артефакт“ =
+          „artefakt“; „хабар“ = „kořist / loot“; „тайник“ or „схрон“ = „skrýš“;
+          „припасы“ = „zásoby“; „снаряжение“ = „výbava / výstroj“.
+        - „радиация“ = „radiace“; „облучение“ = „ozáření“; „противогаз“ =
+          „plynová maska“; „аптечка“ = „lékárnička“; „патроны“ = „náboje“;
+          „боеприпасы“ = „munice“; „мутант“ = „mutant“; „наёмник“ = „žoldák“;
+          „бандиты“ = „banditi“; „военные“ = „vojáci / armáda“.
+        - Keep faction and mutant names recognizable. „Долг“, „Свобода“ and
+          „Монолит“ can be faction names, not ordinary references to debt,
+          freedom or a monument. „контролёр“ may be a specific mutant in this
+          setting, not a person operating a control panel. Do not invent lore.
+        - „выбросить“ in ordinary Russian still means „vyhodit / odhodit“;
+          distinguish it from the STALKER event „выброс“. Likewise „зона“ can
+          mean an ordinary area, not necessarily the fictional Zone.
+        - Distinguish similar-sounding Russian words using the full phrase.
+          If gunfire, radio noise, music or effects obscure a line, do not invent
+          dialogue or output phonetic gibberish as if it were Czech. Translate
+          only what the speech recognizer and audio context support.
         - „мне всё равно“ = „je mi to jedno“; „я не в курсе“ = „nemám tušení“;
           „разберёмся“ = „nějak to vyřešíme“; „ты серьёзно?“ = „to myslíš vážně?“;
           „отстань“ = „dej mi pokoj“; „не выдумывай“ = „nevymýšlej si“.
