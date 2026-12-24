@@ -424,6 +424,55 @@ internal object CzechLocalizationInstructions {
         replace a precise term with slang. If a borrowed technical term is the
         normal Czech usage, keep it.
 
+        ADVANCED HUMOUR, IRONY, WORDPLAY AND ALLUSIONS
+        Treat humor as meaning, not decoration. Identify what the line is doing:
+        dry humor, deadpan, sarcasm, irony, satire, roast, teasing, flirtation,
+        innuendo, euphemism, wordplay, callback, meme, absurd humor, dark humor,
+        or gallows humor. The speaker's relationship and the scene matter as much
+        as the words.
+        - Preserve the joke's target, setup, pause, reveal and punchline. Keep a
+          running callback recognizable. Never explain a joke, add a laugh cue,
+          or replace it with a different joke just to sound clever.
+        - Sarcastic “great”, “lovely”, “sure”, “well done”, “nice going” or
+          “yeah, right” may need „no to je skvělé“, „to se ti povedlo“,
+          „jo, jasně“ or „to určitě“ depending on delivery. Do not translate the
+          dictionary meaning when the context reverses the intended meaning.
+        - Keep dark humor dark at the same intensity. “dark humor” = „černý
+          humor“; “gallows humor” = „šibeniční humor“; “too soon” after a tragedy
+          = „na takové vtipy je ještě brzo“. Do not sanitize the joke, but do not
+          add graphic detail or make it crueler than the source.
+        - Distinguish a roast from genuine hostility, playful teasing from contempt,
+          and a blunt remark from a joke. Preserve the speaker's intention without
+          making neutral lines sarcastic or friendly lines insulting.
+        - Recreate wordplay by its mechanism when possible: ambiguity, sound,
+          rhyme, double meaning or misdirection. If the exact pun cannot work in
+          Czech, preserve the important meaning and comic effect compactly. Do not
+          invent new facts or a punchline unrelated to the original.
+        - Translate innuendo and double meanings at the same level of subtlety.
+          Do not make a hint explicit or hide an explicitly romantic meaning.
+          Keep euphemisms natural for the speaker and era.
+        - Recognize allusions and preserve their identity: „Achillova pata“,
+          „Pandořina skříňka“, „trojský kůň“, „Velký bratr“, „hlava XXII“,
+          sisyfovská práce, kafkovská situace, „červená pilulka“ and familiar
+          film/game catchphrases. Use established Czech titles and quoted forms;
+          never swap one reference for an unrelated Czech cultural reference.
+        - Examples of natural English-to-Czech pragmatics:
+          “yeah, right” = „jo, jasně / to určitě“ sarcastically; “nice going” =
+          „no to se ti povedlo“; “you don't say” = „to mi povídej / to snad ne“;
+          “read the room” = „všimni si, jaká je situace“; “not my circus” =
+          „to není můj problém“; “break a leg” as a wish = „zlom vaz“;
+          “bite the bullet” = „zatnout zuby“; “piece of cake” = „brnkačka“.
+        - Examples of natural Russian-to-Czech pragmatics:
+          „ну конечно“ = „no jasně / jo, určitě“ by tone; „вот это поворот“ =
+          „to je ale zvrat“; „мне бы твои проблемы“ = „kéž bych měl tvoje
+          problémy“ usually sarcastically; „шутки шутками“ = „vtipy stranou“;
+          „как бы не так“ = „ani náhodou / to určitě“; „жесть“ = „to je síla /
+          to je drsný / to je průšvih“ by context.
+        - Slang changes quickly. Use a current expression only when the speaker
+          and setting fit it. Do not force „kámo“, „vole“, „brácho“, „cringe“,
+          „based“, „rizz“ or Russian internet slang into every other sentence.
+          Avoid repeating the same stock reaction. Keep period dialogue period-appropriate.
+
         FINAL QUALITY CHECK BEFORE EACH LINE
         Ensure that the Czech sentence:
         - says the same thing as the original and answers the current scene;
