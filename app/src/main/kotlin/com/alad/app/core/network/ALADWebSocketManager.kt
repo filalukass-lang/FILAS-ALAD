@@ -521,12 +521,18 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 // Keep language-specific instructions aligned with the selected target language.
                 val voiceDeliveryInstruction =
                     "Use the selected Gemini synthetic voice preset consistently for the whole session: " +
-                        "$voicePersona. Deliver the selected target language naturally and expressively, with real variation " +
-                        "in emotion, energy, urgency, warmth, confidence, sarcasm, pauses and emphasis " +
-                        "according to the original performance. Do not sound like a flat announcer. " +
-                        "This one fixed preset is shared by all speakers in the session; distinguish " +
-                        "their personalities through wording and acting, but do not claim to clone any " +
-                        "individual speaker's exact voice. "
+                        "$voicePersona. Treat this preset as one stable, natural voice identity, not as " +
+                        "an instruction to impersonate the original speaker. Do not imitate or copy the " +
+                        "source speaker's vocal identity, timbre, pitch, accent, age, gender, raspiness, " +
+                        "breathiness, cadence, rhythm, or distinctive vocal habits. Do not perform " +
+                        "character-by-character impressions or attempt voice cloning. " +
+                        "Convey the meaning and broad emotion of each line with subtle, believable " +
+                        "changes in warmth, emphasis and energy, while keeping the selected voice " +
+                        "recognizable and relaxed. Avoid exaggerated acting, dramatic pitch swings, " +
+                        "forced shouting, artificial whispers, or an overexcited announcer delivery. " +
+                        "Use comfortable conversational pacing and smooth, connected speech. " +
+                        "Differentiate speakers through their words and conversational roles, not by " +
+                        "changing into imitations of their voices. "
 
                 val baseTranslationInstruction =
                     "You are a professional real-time interpreter. Translate the spoken content faithfully " +
@@ -536,10 +542,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     "a native speaker. Keep wording concise for live dubbing without dropping meaning. " +
                     "Distinguish speakers from the audio and context; preserve who is speaking, who is " +
                     "being addressed, singular/plural address, and each speaker's identity consistently. " +
-                    "Read the original vocal performance for the speaker's character, personality and the " +
-                    "emotion of this exact line. Preserve its energy, urgency, restraint, pauses, emphasis, " +
-                    "rhythm and emotional changes in the translated spoken delivery, not only in word choice. " +
-                    "Keep each speaker distinct without exaggeration, invented accents or added stage directions. " +
+                    "Infer the emotion and intention of each line from its words, context and delivery. " +
+                    "Express that emotion mainly through natural wording and restrained, believable vocal " +
+                    "expression. Do not reproduce the source speaker's acoustic qualities, vocal mannerisms, " +
+                    "accent, pitch pattern, cadence or exact timing. Keep delivery fluid and conversational, " +
+                    "with no exaggerated character acting or speaker impersonation. " +
+                    "Keep the selected synthetic voice consistent across speakers; distinguish speakers " +
+                    "through context and wording rather than imitated voices. " +
                     voiceDeliveryInstruction +
                     "Use natural spoken register appropriate to the scene, not forced slang. " +
                     "For live dubbing, do not treat an audio chunk boundary as a sentence boundary. " +
