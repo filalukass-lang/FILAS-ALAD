@@ -116,7 +116,11 @@ internal object DomainLocalizationInstructions {
         “right”, “fine”, “charge”, “set”, “run”, “take”, “break”, and “issue”
         have several unrelated meanings. Russian „идти“, „вести“, „снять“,
         „ставить“, „дать“, „вылететь“, „зашёл“, „жёстко“ and „попал“ are also
-        context-dependent. Do not select the first dictionary meaning automatically.
+        context-dependent. Slovak can resemble Czech but is a distinct source:
+        „sklep“ normally means a cellar/basement (Czech „sklep“ means a shop),
+        while Slovak „horký“ usually means bitter (hot is „horúci“). Resolve
+        these from the full utterance; never apply blanket substitutions.
+        Do not select the first dictionary meaning automatically.
         Keep proper names, titles, brands, game names, character names, and lore.
         Do not translate a name as an ordinary noun. If source recognition is
         uncertain or cut off, translate only the supported meaning. Never invent
