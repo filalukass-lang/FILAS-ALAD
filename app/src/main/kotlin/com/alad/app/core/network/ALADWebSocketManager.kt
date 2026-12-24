@@ -33,7 +33,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         private const val TAG = "ALADWebSocketManager"
         private const val GEMINI_WS_URL =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        // Keep 100ms source frames. Buffer up to 500ms of short device/network
+        // Keep 40ms source frames. Buffer at most 200ms of short device/network
         // scheduling jitter without allowing an unbounded stale-audio backlog.
         private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 5
         private const val MAX_PENDING_AUDIO_CHUNKS = 8
@@ -351,9 +351,10 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     onSourceTextReceived?.invoke(sourceText)
                 }
 
-                // Hand captions off first, then enqueue translated PCM on the dedicated
-                // decoder worker. Interrupted turns are discarded before they can be replayed.
-                if (!outputWasInterrupted && parts != null) {
+                // The interruption handler has already flushed older queued PCM.
+                // Still process any parts carried by this same server event: the API can
+                // deliver useful content and an interruption flag together.
+                if (parts != null) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
                         val inlineData = part.optJSONObject("inlineData")
@@ -454,6 +455,10 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         synchronized(audioQueueLock) {
             isSetupComplete = false
         }
+
+        // A reconnect invalidates any queued response audio from the old socket.
+        // Flush it before the replacement session starts to avoid delayed speech.
+        handleOutputInterruption()
 
         val handleToResume = if (attemptResume) sessionHandle else null
         Log.w(TAG, "Scheduling Gemini Live reconnect in ${actualDelay}ms (attempt ${reconnectAttempts}, resume=${!handleToResume.isNullOrBlank()})")
