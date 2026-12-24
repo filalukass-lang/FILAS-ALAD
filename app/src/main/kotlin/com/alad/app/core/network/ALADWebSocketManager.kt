@@ -22,7 +22,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Volatile
     private var webSocket: WebSocket? = null
 
-    var onBinaryMessageReceived: (suspend (ByteArray, String?) -> Unit)? = null
+    var onBinaryMessageReceived: (suspend (ByteArray) -> Unit)? = null
     var onTextMessageReceived: ((String) -> Unit)? = null
     var onSourceTextReceived: ((String) -> Unit)? = null
     var onTurnComplete: (() -> Unit)? = null
@@ -36,7 +36,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         // scheduling jitter without allowing an unbounded stale-audio backlog.
         private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 5
         private const val MAX_PENDING_AUDIO_CHUNKS = 8
-        private const val MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS = 24
+        private const val MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS = 64
         // Cap OkHttp's unsent WebSocket audio backlog near one second.
         private const val MAX_WEBSOCKET_QUEUE_BYTES = 48L * 1024L
         // Briefly wait for OkHttp's send queue to drain before forcing a reconnect.
@@ -85,21 +85,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         val pcmData: ByteArray
     )
 
-    private data class QueuedOutputAudio(
-        val base64Audio: String,
-        val captionText: String?
-    )
-
-    @Volatile
-    private var pendingOutputCaptionText = ""
-
     private val inputAudioGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     @Volatile
     private var inputAudioChannel: Channel<QueuedInputAudio>? = null
 
     @Volatile
-    private var outputAudioDecodeChannel: Channel<QueuedOutputAudio>? = null
+    private var outputAudioDecodeChannel: Channel<String>? = null
 
     private var inputAudioScope: CoroutineScope? = null
     private var inputAudioSenderJob: Job? = null
@@ -143,7 +135,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         firstInputAudioSentAtMs = 0L
         firstOutputAudioReceived = false
         firstOutputTextReceived = false
-        pendingOutputCaptionText = ""
         cancelPendingReconnect()
 
         val previousSocket = webSocket
@@ -296,8 +287,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 ?: json.optJSONObject("server_content")
 
             if (serverContent != null) {
-                // Pair each translated text update with the first audio packet that
-                // belongs to it. outputTranscription can arrive ahead of generated audio.
+                // Publish text immediately. The old order decoded potentially large
+                // Base64 audio parts first, delaying the first subtitle on the UI.
                 val outputTranscription = serverContent.optJSONObject("outputTranscription")
                     ?: serverContent.optJSONObject("output_transcription")
                 val canonicalTranslatedText = outputTranscription?.optString("text", "").orEmpty()
@@ -308,33 +299,37 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 val parts = modelTurn?.optJSONArray("parts")
                 val fallbackTextChunks = mutableListOf<String>()
 
+                // Collect optional text parts before touching any audio payload.
                 if (parts != null && !hasCanonicalOutputTranscription) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
                         if (part.has("text")) {
                             val textDelta = part.optString("text", "")
-                            if (textDelta.isNotEmpty()) fallbackTextChunks += textDelta
+                            if (textDelta.isNotEmpty()) {
+                                fallbackTextChunks += textDelta
+                            }
                         }
                     }
                 }
 
-                val translatedText = when {
-                    hasCanonicalOutputTranscription -> canonicalTranslatedText
-                    fallbackTextChunks.isNotEmpty() -> fallbackTextChunks.joinToString("")
-                    else -> ""
-                }
-
-                if (translatedText.isNotBlank()) {
+                if (hasCanonicalOutputTranscription) {
                     if (!firstOutputTextReceived) {
                         firstOutputTextReceived = true
                         val now = android.os.SystemClock.elapsedRealtime()
                         val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
                         Log.i(TAG, "First translated subtitle received after " + latency + "ms")
                     }
-                    pendingOutputCaptionText = mergeOutputCaptionText(
-                        pendingOutputCaptionText,
-                        translatedText
-                    )
+                    onTextMessageReceived?.invoke(canonicalTranslatedText)
+                } else {
+                    fallbackTextChunks.forEach { textDelta ->
+                        if (!firstOutputTextReceived) {
+                            firstOutputTextReceived = true
+                            val now = android.os.SystemClock.elapsedRealtime()
+                            val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
+                            Log.i(TAG, "First translated subtitle received after " + latency + "ms")
+                        }
+                        onTextMessageReceived?.invoke(textDelta)
+                    }
                 }
 
                 val inputTranscription = serverContent.optJSONObject("inputTranscription")
@@ -344,10 +339,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     onSourceTextReceived?.invoke(sourceText)
                 }
 
-                // Decode audio in order. Attach pending translated text only to the
-                // first matching audio packet; the player reveals it when that packet
-                // is actually written to AudioTrack, keeping captions aligned with sound.
-                var captionAttachedToAudio = false
+                // Only after captions have been handed off, decode/enqueue translated
+                // PCM. The audio path itself is unchanged and remains streaming.
                 if (parts != null) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
@@ -363,15 +356,9 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                                     val fromFirstInput = if (firstInputAudioSentAtMs > 0L) now - firstInputAudioSentAtMs else -1L
                                     Log.i(TAG, "First translated audio received: session=" + fromSessionStart + "ms, afterFirstInput=" + fromFirstInput + "ms")
                                 }
-                                val captionForThisPacket = if (
-                                    !captionAttachedToAudio && pendingOutputCaptionText.isNotBlank()
-                                ) {
-                                    captionAttachedToAudio = true
-                                    pendingOutputCaptionText.also { pendingOutputCaptionText = "" }
-                                } else {
-                                    null
-                                }
-                                enqueueTranslatedAudio(base64Data, captionForThisPacket)
+                                // Decode Base64 on the dedicated serial worker, not the
+                                // OkHttp WebSocket listener thread.
+                                enqueueTranslatedAudio(base64Data)
                             }
                         }
                     }
@@ -380,12 +367,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 val turnComplete = serverContent.optBoolean("turnComplete", false)
                     || serverContent.optBoolean("turn_complete", false)
                 if (turnComplete) {
-                    // A text-only/empty-audio turn still needs a visible transcript.
-                    // In normal audio turns the caption was already attached to PCM.
-                    if (pendingOutputCaptionText.isNotBlank()) {
-                        onTextMessageReceived?.invoke(pendingOutputCaptionText)
-                        pendingOutputCaptionText = ""
-                    }
                     onTurnComplete?.invoke()
                 }
             } else if (json.has("setupComplete") || json.has("setup_complete")) {
@@ -658,7 +639,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         )
         // Do not discard older translated speech if decoding briefly falls behind.
         // The downstream suspending player queue provides bounded backpressure.
-        val outputChannel = Channel<QueuedOutputAudio>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
+        val outputChannel = Channel<String>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         inputAudioChannel = channel
@@ -677,11 +658,11 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             }
         }
         outputAudioDecodeJob = scope.launch {
-            for (queuedAudio in outputChannel) {
+            for (base64Audio in outputChannel) {
                 try {
-                    val audioBytes = Base64.decode(queuedAudio.base64Audio, Base64.DEFAULT)
+                    val audioBytes = Base64.decode(base64Audio, Base64.DEFAULT)
                     if (audioBytes.isNotEmpty() && !manuallyDisconnected) {
-                        onBinaryMessageReceived?.invoke(audioBytes, queuedAudio.captionText)
+                        onBinaryMessageReceived?.invoke(audioBytes)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not decode streamed translated audio part", e)
@@ -706,23 +687,9 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         inputAudioScope = null
     }
 
-    private fun mergeOutputCaptionText(current: String, incoming: String): String {
-        if (current.isBlank()) return incoming
-        return when {
-            incoming.startsWith(current, ignoreCase = true) -> incoming
-            current.startsWith(incoming, ignoreCase = true) ||
-                current.endsWith(incoming, ignoreCase = true) -> current
-            current.endsWith(" ") || incoming.startsWith(" ") ||
-                incoming.startsWith(",") || incoming.startsWith(".") ||
-                incoming.startsWith("!") || incoming.startsWith("?") ||
-                incoming.startsWith(";") || incoming.startsWith(":") -> current + incoming
-            else -> "$current $incoming"
-        }.takeLast(1800)
-    }
-
-    private fun enqueueTranslatedAudio(base64Audio: String, captionText: String?) {
+    private fun enqueueTranslatedAudio(base64Audio: String) {
         val channel = outputAudioDecodeChannel ?: return
-        val result = channel.trySend(QueuedOutputAudio(base64Audio, captionText))
+        val result = channel.trySend(base64Audio)
         if (result.isFailure) {
             Log.e(TAG, "Translated audio decode queue is full or closed; output part could not be queued")
         }
@@ -855,7 +822,6 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             isSetupComplete = false
             pendingAudio.clear()
         }
-        pendingOutputCaptionText = ""
         sessionHandle = null
 
         val oldSocket = webSocket
