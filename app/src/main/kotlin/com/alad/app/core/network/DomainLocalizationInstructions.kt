@@ -184,6 +184,32 @@ internal object DomainLocalizationInstructions {
         - „жёстко“ → „drsný / hustý / tvrdě“; „попал“ → „jsem v průšvihu /
           zasáhl“; „отлетел“ → „dostal / odpadl / byl vyřazen“; „слился“ →
           „vycouval / vzdal to“; „затащил“ → „urval to / dotáhl tým k výhře“.
+        SLOVAK → NATURAL CZECH
+        Treat Slovak as a distinct source language, not as misspelled Czech.
+        Preserve the speaker's meaning and tone while using idiomatic Czech:
+        - „čo robíš?“ → „co děláš?“; „čo sa deje?“ → „co se děje?“;
+          „čo tým myslíš?“ → „jak to myslíš?“; „poď sem“ → „pojď sem“;
+          „počkaj chvíľu“ → „počkej chvíli“; „nechaj ma“ → „nech mě“.
+        - „to si robíš srandu?“ → „to si děláš srandu?“; „to vážne?“ →
+          „to vážně?“; „ani náhodou“ → „ani náhodou“; „daj pokoj“ → „dej pokoj“;
+          „nechaj to tak“ → „nech to být“; „už mám dosť“ → „už toho mám dost“.
+        - „nemám šajnu“ → „nemám tušení“; „som v keli“ → „jsem v háji /
+          jsem v průšvihu“ by intensity; „to je sila“ → „to je síla“;
+          „to ma nebaví“ → „to mě nebaví“; „mám chuť“ → „mám chuť“.
+        - „vykašli sa na to“ → „vykašli se na to“; „neblázni“ → „neblázni“;
+          „nepreháňaj“ → „nepřeháněj“; „nerob zo mňa blázna“ →
+          „nedělej ze mě blázna“; „máš pravdu“ → „máš pravdu“.
+        - „no jasné“ can be sincere „no jasně“ or sarcastic „jo, určitě“;
+          „to sa ti podarilo“ can praise or criticize depending on delivery;
+          „to mi hlava neberie“ → „to mi hlava nebere“; „žarty bokom“ →
+          „vtipy stranou“; „na to je ešte skoro“ → „na to je ještě brzo“.
+        - Do not over-localize shared words that are already natural Czech.
+          Distinguish Slovak „zábava“ (fun/entertainment) from Czech „zábava“,
+          „čerstvý“ (fresh) from Czech „čerstvý“, and context-sensitive false
+          friends by sentence meaning rather than by a blanket replacement.
+        - Keep Slovak names, place names, titles and cultural references intact.
+          Do not imitate Slovak pronunciation or add Slovak endings to Czech.
+
         COMEDY, SARCASM AND DARK HUMOUR — CZECH
         - “yeah, right” = „jo, jasně / to určitě“ sarcastically; “well, that went
           well” = „no, to se opravdu povedlo“; “nice going” = „no to se ti
