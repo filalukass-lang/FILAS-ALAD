@@ -20,15 +20,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class AudioPlayerManager(private val context: Context) {
-
-    private data class QueuedPlaybackChunk(
-        val audioData: ByteArray,
-        val captionText: String?
-    )
-
-    @Volatile
-    var onCaptionReadyForPlayback: ((String) -> Unit)? = null
-
     @Volatile
     private var audioTrack: AudioTrack? = null
 
@@ -38,7 +29,7 @@ class AudioPlayerManager(private val context: Context) {
     private val playerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     // Preserve the order of generated speech. A bounded suspending queue applies
     // backpressure instead of silently deleting the beginning of spoken phrases.
-    private val audioChannel = Channel<QueuedPlaybackChunk>(capacity = MAX_QUEUED_AUDIO_CHUNKS)
+    private val audioChannel = Channel<ByteArray>(capacity = MAX_QUEUED_AUDIO_CHUNKS)
     private var playbackJob: Job? = null
 
     private var initialMusicVolume: Int = -1
@@ -59,8 +50,9 @@ class AudioPlayerManager(private val context: Context) {
         private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         // Keep a small number of model parts queued. Do not split a complete
         // returned speech part into tiny frames here: it may arrive in one burst.
-        private const val MAX_QUEUED_AUDIO_CHUNKS = 12
-        private const val WRITE_STALL_TIMEOUT_MS = 1200L
+        private const val MAX_QUEUED_AUDIO_CHUNKS = 24
+        private const val WRITE_STALL_TIMEOUT_MS = 1800L
+        private const val MAX_TRACK_RECOVERY_ATTEMPTS = 2
         private const val WRITE_RETRY_DELAY_MS = 5L
         private const val MIN_TRACK_BUFFER_BYTES = 4096
     }
@@ -94,33 +86,15 @@ class AudioPlayerManager(private val context: Context) {
         }
 
         playbackJob = playerScope.launch {
-            for (queuedChunk in audioChannel) {
-                val chunk = queuedChunk.audioData
-                if (chunk.isEmpty()) continue
+            for (chunk in audioChannel) {
+                if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
+                    continue
+                }
 
                 try {
-                    if (isDubbingMuted || currentVolume <= 0.01f) {
-                        // Captions remain useful while the user has muted AI speech.
-                        queuedChunk.captionText?.takeIf { it.isNotBlank() }?.let {
-                            onCaptionReadyForPlayback?.invoke(it)
-                        }
-                        continue
-                    }
-
-                    // Reveal the caption only when its matching PCM first reaches
-                    // AudioTrack, not when Gemini's earlier text event arrives.
-                    val onFirstPcmWrite: (() -> Unit)? = queuedChunk.captionText
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { caption ->
-                            {
-                                onCaptionReadyForPlayback?.invoke(caption)
-                                Unit
-                            }
-                        }
-
                     // Keep the model's PCM untouched. AudioTrack applies the selected
                     // dubbing volume exactly once through setVolume().
-                    writeChunk(chunk, onFirstPcmWrite)
+                    writeChunk(chunk)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -214,7 +188,7 @@ class AudioPlayerManager(private val context: Context) {
         }
     }
 
-    private suspend fun writeChunk(data: ByteArray, onFirstPcmWrite: (() -> Unit)? = null) {
+    private suspend fun writeChunk(data: ByteArray) {
         var track = ensureAudioTrack() ?: run {
             Log.w(TAG, "AudioTrack unavailable; dropping stale translated audio chunk")
             return
@@ -222,8 +196,7 @@ class AudioPlayerManager(private val context: Context) {
 
         var offset = 0
         var lastProgressAt = SystemClock.elapsedRealtime()
-        var recoveryAttempted = false
-        var captionNotified = false
+        var recoveryAttempts = 0
 
         while (offset < data.size && playerScope.isActive) {
             val written = try {
@@ -241,11 +214,8 @@ class AudioPlayerManager(private val context: Context) {
             when {
                 written > 0 -> {
                     offset += written
+                    recoveryAttempts = 0
                     lastProgressAt = SystemClock.elapsedRealtime()
-                    if (!captionNotified) {
-                        captionNotified = true
-                        onFirstPcmWrite?.invoke()
-                    }
                     if (!firstOutputWriteLogged) {
                         firstOutputWriteLogged = true
                         val firstWriteDelay = if (playbackStartedAtMs > 0L) {
@@ -260,12 +230,12 @@ class AudioPlayerManager(private val context: Context) {
                 written == 0 -> {
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastProgressAt >= WRITE_STALL_TIMEOUT_MS) {
-                        if (recoveryAttempted) {
-                            Log.e(TAG, "AudioTrack remained stalled after recovery; dropping stale chunk")
+                        if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) {
+                            Log.e(TAG, "AudioTrack remained stalled after $recoveryAttempts recoveries; dropping stale chunk")
                             return
                         }
                         track = recreateAudioTrack(track) ?: return
-                        recoveryAttempted = true
+                        recoveryAttempts++
                         lastProgressAt = now
                     } else {
                         delay(WRITE_RETRY_DELAY_MS)
@@ -273,30 +243,30 @@ class AudioPlayerManager(private val context: Context) {
                 }
 
                 written == AudioTrack.ERROR_DEAD_OBJECT -> {
-                    if (recoveryAttempted) {
-                        Log.e(TAG, "AudioTrack died again after recovery; dropping stale chunk")
+                    if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) {
+                        Log.e(TAG, "AudioTrack died after $recoveryAttempts recoveries; dropping stale chunk")
                         return
                     }
                     track = recreateAudioTrack(track) ?: return
-                    recoveryAttempted = true
+                    recoveryAttempts++
                     lastProgressAt = SystemClock.elapsedRealtime()
                 }
 
                 else -> {
                     Log.e(TAG, "AudioTrack write returned error $written")
-                    if (recoveryAttempted) return
+                    if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) return
                     track = recreateAudioTrack(track) ?: return
-                    recoveryAttempted = true
+                    recoveryAttempts++
                     lastProgressAt = SystemClock.elapsedRealtime()
                 }
             }
         }
     }
 
-    suspend fun playAudioData(data: ByteArray, captionText: String? = null) {
+    suspend fun playAudioData(data: ByteArray) {
         if (!isStarted || data.isEmpty()) return
         try {
-            audioChannel.send(QueuedPlaybackChunk(data, captionText))
+            audioChannel.send(data)
         } catch (_: kotlinx.coroutines.channels.ClosedSendChannelException) {
             // Normal during shutdown: do not report a player stop as an audio failure.
             Log.d(TAG, "Audio output queue closed while stopping the player")
