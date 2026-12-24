@@ -519,6 +519,28 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
                 // Gemini accepts translation-focused system guidance only at session setup.
                 // Keep language-specific instructions aligned with the selected target language.
+                val czechPronunciationInstruction =
+                    if (targetLangCode == "cs") {
+                        "CZECH PRONUNCIATION REQUIREMENTS: Speak standard, fluent Czech with all " +
+                            "diacritical marks fully respected. Clearly distinguish č /tʃ/ from c /ts/, " +
+                            "š /ʃ/ from s, ž /ʒ/ from z, and especially ř /r̝/ from ordinary r, ž or z. " +
+                            "Produce the Czech ř naturally in words such as řeka, dobře, tři, příští " +
+                            "and přirozeně; do not replace it with r, ž, z or a sequence of separate " +
+                            "sounds. Pronounce ť /c/, ď /ɟ/ and ň /ɲ/ as the proper soft Czech " +
+                            "consonants. Preserve the correct sound of ě and the Czech letter groups " +
+                            "dě, tě, ně, bě, pě, vě and mě. Keep long and short vowels distinct " +
+                            "(á, é, í, ó, ú, ů, ý versus their short forms), and pronounce every " +
+                            "syllable clearly without dropping consonants in difficult clusters. " +
+                            "Use natural Czech first-syllable stress and fluent connected speech; " +
+                            "do not spell out letters, over-articulate, slow down unnaturally, or " +
+                            "change the wording to avoid a difficult sound. The spoken audio must " +
+                            "match the Czech words and diacritics in the translated transcript. " +
+                            "Examples to pronounce correctly and naturally include čtyři, člověk, " +
+                            "příště, řešení, přestřelka, nejšťastnější, křižovatka and zřejmě."
+                    } else {
+                        ""
+                    }
+
                 val voiceDeliveryInstruction =
                     "Use the selected Gemini synthetic voice preset consistently for the whole session: " +
                         "$voicePersona. Treat this preset as one stable, natural voice identity, not as " +
@@ -532,7 +554,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                         "forced shouting, artificial whispers, or an overexcited announcer delivery. " +
                         "Use comfortable conversational pacing and smooth, connected speech. " +
                         "Differentiate speakers through their words and conversational roles, not by " +
-                        "changing into imitations of their voices. "
+                        "changing into imitations of their voices. " +
+                        czechPronunciationInstruction
 
                 val baseTranslationInstruction =
                     "You are a professional real-time interpreter. Translate the spoken content faithfully " +
