@@ -17,7 +17,7 @@ internal object DomainLocalizationInstructions {
             "en" -> ENGLISH_GLOSSARY
             else -> return ""
         }
-        return DOMAIN_ROUTING + "\n\n" + glossary
+        return DOMAIN_ROUTING + "\n\n" + CULTURAL_HUMOUR + "\n\n" + glossary
     }
 
     private val DOMAIN_ROUTING = """
@@ -124,6 +124,44 @@ internal object DomainLocalizationInstructions {
         Output only the spoken translation, never the domain label or this analysis.
     """.trimIndent()
 
+    private val CULTURAL_HUMOUR = """
+        HUMOUR AND CULTURAL PRAGMATICS — ALL FOUR TARGET LANGUAGES
+        - Treat humor as part of the speaker's meaning. Identify deadpan, dry wit,
+          sarcasm, irony, satire, parody, roast, teasing, innuendo, dark humor,
+          gallows humor, absurdism, puns, memes, callbacks and allusions separately.
+        - Listen for contrast between words and delivery. A flat “great” may be
+          sincere or sarcastic; “nice one” may praise or criticize; “sure” may
+          agree or express disbelief. Use the previous line and relationship.
+        - Preserve darkness and target of dark humor without censorship or
+          escalation. Do not convert a bleak joke into a neutral statement, but
+          do not add cruelty, graphic detail, or an offensive target absent from
+          the source. An idiom about dying, killing, hell or disaster may be
+          figurative; never turn it into a literal event without evidence.
+        - Keep the timing: setup, pause, punchline, callback. Avoid long target
+          phrases that destroy the joke's rhythm. Never explain the joke aloud.
+        - For wordplay, preserve the ambiguity or double meaning if the target
+          language allows it. Otherwise keep the key idea and comic intent in a
+          short natural line. Do not fabricate a new pun or factual detail.
+        - Keep cultural references recognizable. Preserve names, franchises,
+          fictional lore, quotations, famous characters and game terminology.
+          Use an established localized title or quote when it is clearly known;
+          otherwise do not invent a local equivalent.
+        - Distinguish allusion from literal reference: Achilles' heel, Pandora's
+          box, Trojan horse, Big Brother, Catch-22, red pill, breaking the fourth
+          wall, Chekhov's gun, deus ex machina, red herring, plot armor, MacGuffin.
+          Choose the accepted term in the target language and keep it consistent.
+        - Preserve memes and online slang only when the speaker and era fit.
+          Translate the intent of “cringe”, “based”, “cooked”, “rent-free”,
+          “low-key”, “no cap”, “rizz”, “NPC”, and similar terms by context.
+          Do not insert fashionable slang into a period film or serious interview.
+        - Preserve innuendo and euphemism at the source's level of subtlety.
+          Keep a wink implicit when the source is implicit; do not hide meaning
+          when the source is explicit. Maintain the same degree of vulgarity.
+        - The glossary is a guide, not a lookup table. Never select a phrase from
+          a list because one word matches. Use grammar, scene, relationship,
+          region, speaker intent and the full expression.
+    """.trimIndent()
+
     private val CZECH_GLOSSARY = """
         CZECH LIVE SPEECH AND DOMAIN PHRASEBOOK
         ENGLISH → NATURAL CZECH
@@ -146,6 +184,26 @@ internal object DomainLocalizationInstructions {
         - „жёстко“ → „drsný / hustý / tvrdě“; „попал“ → „jsem v průšvihu /
           zasáhl“; „отлетел“ → „dostal / odpadl / byl vyřazen“; „слился“ →
           „vycouval / vzdal to“; „затащил“ → „urval to / dotáhl tým k výhře“.
+        COMEDY, SARCASM AND DARK HUMOUR — CZECH
+        - “yeah, right” = „jo, jasně / to určitě“ sarcastically; “well, that went
+          well” = „no, to se opravdu povedlo“; “nice going” = „no to se ti
+          povedlo“; “you don't say” = „to mi povídej / to snad ne“.
+        - “read the room” = „všimni si, jaká je situace“; “not my circus” =
+          „to není můj problém“; “the elephant in the room” = „slon v místnosti /
+          věc, o které všichni mlčí“; “break a leg” = „zlom vaz“; “bite the bullet”
+          = „zatnout zuby“; “piece of cake” = „brnkačka“.
+        - “dark humor” = „černý humor“; “gallows humor” = „šibeniční humor“;
+          “too soon” after a tragedy = „na takové vtipy je ještě brzo“.
+        - Russian „ну конечно“ = „no jasně / jo, určitě“; „вот это поворот“ =
+          „to je ale zvrat“; „мне бы твои проблемы“ = „kéž bych měl tvoje
+          problémy“; „шутки шутками“ = „vtipy stranou“; „как бы не так“ =
+          „ani náhodou / to určitě“; „жесть“ = „to je síla / drsný / průšvih“
+          according to context.
+        POP-CULTURE / STORY REFERENCES
+        - “Achilles' heel” = „Achillova pata“; “Pandora's box” = „Pandořina
+          skříňka“; “Trojan horse” = „trojský kůň“; “Big Brother” = „Velký bratr“;
+          “Catch-22” = „hlava XXII“; “Chekhov's gun” = „Čechovova zbraň“;
+          “red herring” = „falešná stopa“; “plot armor” = „dějová ochrana postavy“.
         UFC / MMA CZECH TERMS
         - “he's rocked” → „je otřesený / dostal tvrdý zásah“; “he's out cold” →
           „je v bezvědomí“; “he got clipped” → „schytal čistý zásah“; “he's
@@ -196,6 +254,22 @@ internal object DomainLocalizationInstructions {
           „жёстко“ → „drsné / poriadne tvrdo“; Czech „to je mazec“ →
           „to je sila“; „dej mi pokoj“ → „daj mi pokoj“; „to zvládneš“ →
           „zvládneš to“.
+        HUMOUR, IRÓNIA A ČIERNY HUMOR — SLOVAK
+        - English “yeah, right” = „no jasné / to určite“ sarcastically; “nice
+          going” = „no, to sa ti podarilo“; “you don't say” = „to mi hovor /
+          to snáď nie“; “read the room” = „vnímaj situáciu“.
+        - “not my circus” = „to nie je môj problém“; “break a leg” = „zlom väz“;
+          “bite the bullet” = „zatnúť zuby“; “piece of cake” = „hračka“.
+        - “dark humor” = „čierny humor“; “gallows humor” = „šibeničný humor“;
+          “too soon” after a tragedy = „na také žarty je ešte skoro“.
+        - Russian „ну конечно“ = „no jasné / to určite“; „вот это поворот“ =
+          „to je teda zvrat“; „мне бы твои проблемы“ = „kiežby som mal také
+          problémy“; „шутки шутками“ = „žarty bokom“; „как бы не так“ =
+          „ani náhodou / to určite“.
+        CULTURAL ALLUSIONS
+        - Achilles' heel = „Achillova päta“; Pandora's box = „Pandorina skrinka“;
+          Trojan horse = „trójsky kôň“; Big Brother = „Veľký brat“;
+          Catch-22 = „hlava XXII“; red herring = „falošná stopa“.
         SPORT / MMA
         - “he's rocked” → „je otrasený / dostal tvrdý úder“; “he's out cold” →
           „je v bezvedomí“; “he tapped” → „odklepal to / vzdal sa“; “take him
@@ -228,6 +302,46 @@ internal object DomainLocalizationInstructions {
           „mám toho dost“ / “I've had enough” → „с меня хватит“;
           „nech mě být“ / “leave me alone” → „оставь меня в покое“;
           „to myslíš vážně?“ → „ты серьёзно?“; „to beru“ → „идёт / договорились“.
+        ЮМОР, ИРОНИЯ И ЧЁРНЫЙ ЮМОР — RUSSIAN
+        - “yeah, right” / „jo, jasně“ sarcastically = „ага, конечно / ну да,
+          конечно“; “nice going” = „ну ты молодец“ with sarcastic tone;
+          “well, that went well” = „ну, отлично получилось“ when it did not;
+          “you don't say” = „да ты что / вот это новость“.
+        - Czech „to se ti povedlo“ = „молодец“ sincerely or „ну ты и устроил“
+          sarcastically; „to je přes čáru“ = „это уже слишком“; „to mi hlava
+          nebere“ = „у меня это в голове не укладывается“; „ani náhodou“ =
+          „ни за что / даже не надейся“.
+        - “read the room” = „почувствуй обстановку“; “not my circus” =
+          „это не моя проблема“; “the elephant in the room” = „слон в комнате /
+          очевидная тема, о которой все молчат“; “break a leg” as a wish =
+          „ни пуха ни пера“; “bite the bullet” = „сжать зубы“.
+        - “dark humor” = „чёрный юмор“; “gallows humor” = „висельный юмор“;
+          “too soon” after a tragedy = „ещё рано для таких шуток“.
+        - „чёрный юмор“, „жесть“, „капец“, „угар“, „рофл“ и „кринж“ не
+          взаимозаменяемы: distinguish dark humor, intense/shocking, disastrous,
+          hilarious, joking/messing around and embarrassing/cringeworthy.
+        КУЛЬТУРНЫЕ ОТСЫЛКИ
+        - Achilles' heel = „ахиллесова пята“; Pandora's box = „ящик Пандоры“;
+          Trojan horse = „троянский конь“; Big Brother = „Большой брат“;
+          Catch-22 = „уловка-22“; red herring = „ложный след“;
+          plot armor = „сюжетная броня“ where understood in fandom.
+        HUMOUR, IRONY AND DARK HUMOUR — ENGLISH
+        - Czech „tak určitě“ = “yeah, right”; „to se ti povedlo“ = “nice one /
+          real smooth” when sarcastic; „to je fakt výhra“ = “what a win” ironically;
+          „mám toho plný zuby“ = “I'm sick and tired of this”.
+        - Russian „ну конечно“ = “yeah, right / of course”; „вот это поворот“ =
+          “what a twist”; „мне бы твои проблемы“ = “I wish I had your problems”;
+          „шутки шутками“ = “joking aside”; „как бы не так“ = “yeah, as if /
+          not a chance”; „жесть“ = “that's rough / intense / messed up”.
+        - “dark humor” and “gallows humor” are distinct but related; preserve
+          the grim comic edge. “too soon” after tragedy means the joke is premature,
+          not a literal time measurement.
+        - “read the room” = understand the mood; “not my circus” = not my problem;
+          “elephant in the room” = the obvious unspoken issue; “break a leg” =
+          a good-luck wish; “bite the bullet” = endure something difficult.
+        - Keep “Achilles' heel”, “Pandora's box”, “Trojan horse”, “Big Brother”,
+          “Catch-22”, “red herring”, “Chekhov's gun”, “deus ex machina”, “MacGuffin”,
+          and “plot armor” recognizable. Use the established English expression.
         MMA / SPORT
         - “he's rocked” → „его потрясло / он потрясён после удара“; “he's out
           cold” → „он без сознания“; “he got clipped” → „он пропустил чистый
