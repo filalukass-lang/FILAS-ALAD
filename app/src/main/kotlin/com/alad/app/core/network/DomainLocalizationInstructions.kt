@@ -204,9 +204,10 @@ internal object DomainLocalizationInstructions {
           „to mi hlava neberie“ → „to mi hlava nebere“; „žarty bokom“ →
           „vtipy stranou“; „na to je ešte skoro“ → „na to je ještě brzo“.
         - Do not over-localize shared words that are already natural Czech.
-          Distinguish Slovak „zábava“ (fun/entertainment) from Czech „zábava“,
-          „čerstvý“ (fresh) from Czech „čerstvý“, and context-sensitive false
-          friends by sentence meaning rather than by a blanket replacement.
+          Watch genuine false friends: Slovak „sklep“ normally means a cellar or
+          basement, while Czech „sklep“ means a shop; Slovak „obchod“ is the
+          natural equivalent of Czech „obchod“ for a shop. Resolve such words
+          from the full sentence rather than applying blanket substitutions.
         - Keep Slovak names, place names, titles and cultural references intact.
           Do not imitate Slovak pronunciation or add Slovak endings to Czech.
 
