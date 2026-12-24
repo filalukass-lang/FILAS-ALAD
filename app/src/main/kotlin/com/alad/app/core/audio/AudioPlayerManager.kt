@@ -24,6 +24,7 @@ class AudioPlayerManager(private val context: Context) {
         val generation: Long,
         val data: ByteArray
     )
+
     @Volatile
     private var audioTrack: AudioTrack? = null
 
