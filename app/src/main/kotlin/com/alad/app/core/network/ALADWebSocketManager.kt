@@ -642,7 +642,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     /**
      * Starts a bounded input pipeline for each Live session. AudioRecord's urgent
-     * capture thread only enqueues immutable 100ms PCM frames; Base64/JSON work and
+     * capture thread only enqueues immutable 40ms PCM frames; Base64/JSON work and
      * WebSocket queue management run independently on Dispatchers.IO.
      */
     @Synchronized
