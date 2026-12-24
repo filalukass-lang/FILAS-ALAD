@@ -24,7 +24,7 @@ class AudioCaptureManager {
         const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
         const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
         val MIN_BUFFER_SIZE = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
-        const val CHUNK_SIZE = 3200 // 100ms of 16kHz 16-bit mono PCM; keep the current low-latency input format.
+        const val CHUNK_SIZE = 1280 // 40ms of 16kHz 16-bit mono PCM, within Gemini Live's low-latency guidance.
         private const val RECOVERY_BASE_DELAY_MS = 250L
         private const val RECOVERY_MAX_DELAY_MS = 5_000L
     }
@@ -47,7 +47,7 @@ class AudioCaptureManager {
                 .setChannelMask(CHANNEL_CONFIG)
                 .build()
 
-            // Keep the existing shallow 200ms AudioRecord buffer unchanged.
+            // Keep at least two capture frames buffered; AudioRecord may require a larger device minimum.
             val bufferSize = maxOf(MIN_BUFFER_SIZE, CHUNK_SIZE * 2)
             val created = AudioRecord.Builder()
                 .setAudioFormat(format)
