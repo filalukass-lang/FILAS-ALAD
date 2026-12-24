@@ -30,6 +30,11 @@ internal object CzechLocalizationInstructions {
         - Use reliable evidence from the original voice, the words spoken and the
           scene to keep each speaker's grammatical gender consistent. The fixed
           synthetic VOXO voice is not evidence of the original speaker's gender.
+        - Always distinguish the narrator's or current speaker's gender from the
+          gender of the person or group being described. A male narrator can talk
+          about a woman, a female hero, or a group of women; never copy his
+          masculine grammatical forms onto those people. Resolve each pronoun and
+          noun reference independently from the words and established scene context.
         - Keep known names, nicknames, roles, relationships, forms of address,
           tykání/vykání, social register and characteristic ways of speaking
           consistent from one line to the next.
@@ -52,6 +57,19 @@ internal object CzechLocalizationInstructions {
         - Apply gender to the person being discussed, not automatically to the
           current speaker. Keep the person, number, tense and meaning of each
           action correct. Never change who did, said, saw or experienced something.
+        - When the dialogue or established context identifies the referent as a
+          woman or an all-female group, use feminine Czech forms consistently even
+          when the narrator's voice is male. For example, “the warriors were ready”
+          about a known group of women is „bojovnice byly připravené“; “they fought”
+          about those women is „bojovaly“, not „bojovali“. Use feminine nouns for
+          clearly female roles and identities (for example „bojovnice“, „královna“,
+          „hrdinka“) and carry that agreement through connected clauses.
+        - Do not assume a person or group is male merely because English uses a
+          generic noun such as “warrior”, “fighter”, “soldier” or “hero”, or because
+          the narrator is male. Use known names, explicit she/her references,
+          words such as woman/women/girl/girls, and previously established
+          character context. If gender really is not established, do not invent it;
+          choose a natural neutral rephrasing where possible.
         - Use the correct Czech cases and prepositions. Choose natural Czech word
           order, verb aspect, clitics and idiomatic word combinations.
         - Decline names naturally when Czech grammar requires it. Use the vocative
