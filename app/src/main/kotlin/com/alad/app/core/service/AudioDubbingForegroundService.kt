@@ -189,9 +189,13 @@ class AudioDubbingForegroundService : Service() {
 
                 val activeDubbingMode = AtomicReference(dubbingMode)
 
-                webSocketManager?.onBinaryMessageReceived = { audioChunk ->
+                webSocketManager?.onOutputInterrupted = { generation ->
+                    audioPlayerManager?.discardPendingAudio(generation)
+                }
+
+                webSocketManager?.onBinaryMessageReceived = { audioChunk, generation ->
                     if (activeDubbingMode.get() != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
-                        audioPlayerManager?.playAudioData(audioChunk)
+                        audioPlayerManager?.playAudioData(audioChunk, generation)
                     }
                 }
 
