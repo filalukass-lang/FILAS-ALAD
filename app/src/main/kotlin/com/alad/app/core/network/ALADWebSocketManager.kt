@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import okhttp3.*
 import okio.ByteString
 import org.json.JSONArray
@@ -31,13 +32,16 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         private const val TAG = "ALADWebSocketManager"
         private const val GEMINI_WS_URL =
             "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
-        // Gemini 4 Live Translate recommends 100ms PCM input chunks.
-        // Keep only 200ms in the app worker queue and 500ms during setup.
-        private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 2
-        private const val MAX_PENDING_AUDIO_CHUNKS = 5
+        // Keep 100ms source frames. Buffer up to 500ms of short device/network
+        // scheduling jitter without allowing an unbounded stale-audio backlog.
+        private const val MAX_CAPTURE_SEND_QUEUE_CHUNKS = 5
+        private const val MAX_PENDING_AUDIO_CHUNKS = 8
         private const val MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS = 24
         // Cap OkHttp's unsent WebSocket audio backlog near one second.
         private const val MAX_WEBSOCKET_QUEUE_BYTES = 48L * 1024L
+        // Briefly wait for OkHttp's send queue to drain before forcing a reconnect.
+        private const val WEBSOCKET_BACKPRESSURE_WAIT_MS = 200L
+        private const val WEBSOCKET_BACKPRESSURE_POLL_MS = 10L
         private const val RECONNECT_BASE_DELAY_MS = 1_000L
         // Keep outages recoverable for live speech; stale input is discarded instead of replayed.
         private const val RECONNECT_MAX_DELAY_MS = 5_000L
@@ -672,7 +676,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         }
     }
 
-    private fun sendCapturedAudioNow(frame: QueuedInputAudio) {
+    private suspend fun sendCapturedAudioNow(frame: QueuedInputAudio) {
         if (frame.pcmData.isEmpty() ||
             frame.generation != inputAudioGeneration.get() ||
             manuallyDisconnected
@@ -686,31 +690,54 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 return
             }
             if (!isSetupComplete) {
-                pendingAudio.add(base64Audio)
-                if (pendingAudio.size > MAX_PENDING_AUDIO_CHUNKS) {
+                if (pendingAudio.size >= MAX_PENDING_AUDIO_CHUNKS) {
                     pendingAudio.removeAt(0)
+                    Log.w(TAG, "Oldest pre-setup audio frame discarded after pending window filled")
                 }
+                pendingAudio.add(base64Audio)
                 true
             } else {
                 false
             }
         }
 
-        if (!shouldQueue &&
-            frame.generation == inputAudioGeneration.get() &&
-            !manuallyDisconnected &&
-            !sendAudioNow(base64Audio)
-        ) {
+        if (shouldQueue) return
+
+        // A brief OkHttp queue spike should not immediately tear down the socket.
+        // Wait a bounded time for the writer to drain; the capture channel can absorb
+        // a short scheduling/network pause while preserving the original frame order.
+        val estimatedPayloadBytes = base64Audio.length.toLong() + 160L
+        val retryDeadline = android.os.SystemClock.elapsedRealtime() +
+            WEBSOCKET_BACKPRESSURE_WAIT_MS
+        var sent = false
+
+        while (!manuallyDisconnected && frame.generation == inputAudioGeneration.get()) {
+            val socket = webSocket ?: break
+            if (socket.queueSize() + estimatedPayloadBytes <= MAX_WEBSOCKET_QUEUE_BYTES) {
+                if (sendAudioNow(base64Audio)) {
+                    sent = true
+                    break
+                }
+                if (webSocket !== socket) break
+            }
+
+            if (android.os.SystemClock.elapsedRealtime() >= retryDeadline) break
+            delay(WEBSOCKET_BACKPRESSURE_POLL_MS)
+        }
+
+        if (!sent && !manuallyDisconnected && frame.generation == inputAudioGeneration.get()) {
             synchronized(audioQueueLock) {
                 if (!manuallyDisconnected && frame.generation == inputAudioGeneration.get()) {
                     isSetupComplete = false
-                    pendingAudio.add(base64Audio)
-                    if (pendingAudio.size > MAX_PENDING_AUDIO_CHUNKS) {
+                    if (pendingAudio.size >= MAX_PENDING_AUDIO_CHUNKS) {
                         pendingAudio.removeAt(0)
+                        Log.w(TAG, "Oldest pre-reconnect audio frame discarded after pending window filled")
                     }
+                    pendingAudio.add(base64Audio)
                 }
             }
             if (!manuallyDisconnected && frame.generation == inputAudioGeneration.get()) {
+                Log.w(TAG, "Audio send queue remained congested; reconnecting after bounded backpressure wait")
                 scheduleReconnect(delayMs = 250L)
             }
         }
