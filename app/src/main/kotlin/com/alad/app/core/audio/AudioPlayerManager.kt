@@ -109,9 +109,14 @@ class AudioPlayerManager(private val context: Context) {
 
                     // Reveal the caption only when its matching PCM first reaches
                     // AudioTrack, not when Gemini's earlier text event arrives.
-                    val onFirstPcmWrite = queuedChunk.captionText
+                    val onFirstPcmWrite: (() -> Unit)? = queuedChunk.captionText
                         ?.takeIf { it.isNotBlank() }
-                        ?.let { caption -> { onCaptionReadyForPlayback?.invoke(caption) } }
+                        ?.let { caption ->
+                            {
+                                onCaptionReadyForPlayback?.invoke(caption)
+                                Unit
+                            }
+                        }
 
                     // Keep the model's PCM untouched. AudioTrack applies the selected
                     // dubbing volume exactly once through setVolume().
