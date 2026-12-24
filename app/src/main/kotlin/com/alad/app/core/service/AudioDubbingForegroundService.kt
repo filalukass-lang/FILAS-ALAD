@@ -167,9 +167,6 @@ class AudioDubbingForegroundService : Service() {
                 if (dubbingMode != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
                     audioPlayerManager = AudioPlayerManager(applicationContext)
                     audioPlayerManager?.start()
-                    audioPlayerManager?.onCaptionReadyForPlayback = { caption ->
-                        DubbingSessionRepository.appendSubtitleText(caption)
-                    }
                     audioPlayerManager?.setDubbingAudio(volumeRatio, isDubbingMuted)
                     audioPlayerManager?.setOriginalMediaAudio(originalVolume, isOriginalMuted)
                 }
@@ -192,12 +189,9 @@ class AudioDubbingForegroundService : Service() {
 
                 val activeDubbingMode = AtomicReference(dubbingMode)
 
-                webSocketManager?.onBinaryMessageReceived = { audioChunk, captionText ->
+                webSocketManager?.onBinaryMessageReceived = { audioChunk ->
                     if (activeDubbingMode.get() != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
-                        audioPlayerManager?.playAudioData(audioChunk, captionText)
-                    } else if (!captionText.isNullOrBlank()) {
-                        // Subtitle-only mode has no translated audio playback to sync against.
-                        DubbingSessionRepository.appendSubtitleText(captionText)
+                        audioPlayerManager?.playAudioData(audioChunk)
                     }
                 }
 
@@ -253,9 +247,6 @@ class AudioDubbingForegroundService : Service() {
                             } else if (audioPlayerManager == null) {
                                 val player = AudioPlayerManager(applicationContext)
                                 player.start()
-                                player.onCaptionReadyForPlayback = { caption ->
-                                    DubbingSessionRepository.appendSubtitleText(caption)
-                                }
                                 player.setDubbingAudio(
                                     DubbingSessionRepository.dubbingVolume.value,
                                     DubbingSessionRepository.isDubbingMuted.value
