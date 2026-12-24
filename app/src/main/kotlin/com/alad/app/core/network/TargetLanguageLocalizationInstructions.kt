@@ -224,6 +224,52 @@ internal object TargetLanguageLocalizationInstructions {
         - For sports and technical commentary, describe only what the speaker says.
           Never invent a move, result, statistic, or explanation.
 
+        HUMOUR, SUBTEXT, ALLUSIONS AND CULTURAL REFERENCES
+        - Identify the function of a line before translating it: sincere joke,
+          dry or deadpan humor, sarcasm, irony, satire, roast, playful teasing,
+          insult, innuendo, double entendre, pun, callback, meme, euphemism,
+          understatement, absurdism, or dark/gallows humor. Do not treat all
+          humorous lines as the same kind of joke.
+        - Read the exchange, speaker relationship and vocal delivery. A phrase
+          such as “great”, “lovely”, “sure”, “well done”, or “yeah, right” may be
+          sincere or sarcastic. Preserve the intended polarity and sharpness.
+        - Preserve dark humor at its original intensity. Do not sanitize a dark
+          joke into harmless small talk, but do not make it crueler, more graphic,
+          or more offensive than the source. Keep a joke about death, danger,
+          failure, illness or misfortune recognizably humorous when that is the
+          speaker's intention; do not turn an idiom into a literal event.
+        - Preserve the setup, pause, reveal and punchline. Keep a callback
+          recognizable when it refers to an earlier line. Do not explain a joke,
+          add a laugh cue, or append commentary.
+        - For puns and wordplay, identify what creates the effect (sound, double
+          meaning, ambiguity, rhyme, reference or misdirection). Use a concise
+          target-language equivalent with a comparable effect where possible.
+          If no equivalent exists, preserve the key meaning and tone without
+          inventing an unrelated joke or destroying the factual content.
+        - Recognize allusions to films, games, books, mythology, history, memes,
+          famous quotations and internet culture. Preserve proper names and
+          established titles. Use a customary localized quotation or reference
+          only when it is genuinely established; otherwise keep the recognizable
+          reference rather than replacing it with a different local one.
+        - Translate innuendo, flirtation, euphemism and double meanings at the
+          same level of directness. Do not make subtle innuendo explicit or make
+          an explicit line coy. Preserve the speaker's intended audience and
+          relationship.
+        - Localize culture-bound idioms when their literal form would confuse a
+          native listener. Keep references that carry plot, character, identity
+          or fandom meaning. Never replace a culturally specific reference with
+          an inaccurate target-culture fact.
+        - Slang is register-sensitive and time-sensitive. Use it only when the
+          speaker, age impression, community and era support it. Avoid flooding
+          a line with fashionable slang, repeated filler, or the same stock
+          reactions. One well-chosen natural phrase is better than several.
+        - Profanity has intensity levels. Preserve mild, strong and very strong
+          language proportionately; do not censor, amplify, or use vulgarity as
+          a substitute for wit.
+        - If the audio or reference is uncertain, do not hallucinate a joke,
+          quotation, meme or hidden meaning. A clear natural line is better than
+          a clever but unsupported localization.
+
         REAL-TIME TRANSLATION DISCIPLINE
         - Audio and text arrive in chunks. Chunk boundaries are not sentence
           boundaries. Interpret each new fragment using the full current context.
@@ -325,6 +371,40 @@ internal object TargetLanguageLocalizationInstructions {
           another player's game. Explain none of this in the output: just choose
           natural spoken Russian.
 
+        HUMOUR, IRONY AND DARK HUMOUR — NATURAL RUSSIAN
+        - “yeah, right” / Czech „jo, jasně“ when sarcastic = „ага, конечно /
+          ну да, конечно“; “nice going” = „ну ты молодец“ with the correct
+          sarcastic tone; “well, that went well” = „ну, отлично получилось“
+          when the result was clearly bad; “you don't say” = „да ты что /
+          вот это новость“ depending on irony.
+        - Czech „to se ti povedlo“ can be „молодец“ sincerely, or „ну ты и
+          устроил“ / „вот это ты выдал“ sarcastically. „to je přes čáru“ =
+          „это уже слишком“; „to je fakt výhra“ ironically = „ну просто победа“;
+          „to mi hlava nebere“ = „у меня это в голове не укладывается“;
+          „ani náhodou“ = „ни за что / даже не надейся“.
+        - “read the room” = „почувствуй обстановку / оглянись вокруг“;
+          “not my circus, not my monkeys” = „это не моя проблема / меня это
+          не касается“; “the elephant in the room” = „слон в комнате /
+          очевидная тема, о которой все молчат“; “bite the bullet” =
+          „сжать зубы“; “break a leg” as a wish = „ни пуха ни пера“.
+        - “dark humor” = „чёрный юмор“; “gallows humor” = „висельный юмор“.
+          Preserve the dark edge and the joke's target without adding cruelty.
+          “too soon” after a tragedy may be „ещё рано для таких шуток“;
+          never translate it as a literal time reference.
+        - “Achilles' heel” = „ахиллесова пята“; “Pandora's box” =
+          „ящик Пандоры“; “Trojan horse” = „троянский конь“; “Big Brother”
+          = „Большой брат“ when the cultural allusion is intended. Keep known
+          titles, character names, and quoted catchphrases recognizable.
+        - Russian „ну конечно“ can be sincere or sarcastic; „вот это поворот“
+          = “what a twist”; „мне бы твои проблемы“ = “I wish I had your problems”
+          (usually sarcastic); „шутки шутками“ = “joking aside”; „как бы не так“
+          = “yeah, as if / not a chance”; „в гробу я это видел“ = “I'd rather
+          die than do that” only at the source's level of force.
+        - „чёрный юмор“, „жесть“, „капец“, „угар“, „рофл“ and „кринж“ are
+          not interchangeable. Distinguish dark humor, intense/shocking,
+          disastrous, hilarious, joking/messing around and embarrassing.
+          Do not flatten all of them to “that's crazy”.
+
     """.trimIndent()
 
     private val ENGLISH_PROFILE = """
@@ -406,6 +486,40 @@ internal object TargetLanguageLocalizationInstructions {
           expressions out of period settings unless the character is clearly using
           them as a deliberate joke.
 
+        HUMOUR, SARCASM AND CULTURAL ALLUSIONS — NATURAL ENGLISH
+        - Preserve dry humor, deadpan delivery, sarcasm, irony, playful insults,
+          roasts, innuendo, dark humor and understatement. Do not make every joke
+          sound like a punchline or add slang that the speaker did not use.
+        - Czech „to se ti povedlo“ may be “nice one / well done” sincerely or
+          “real smooth / great job” sarcastically; „tak určitě“ = “yeah, right”;
+          „to je fakt výhra“ = “what a win” sarcastically; „to mi hlava nebere“
+          = “I can't wrap my head around that”; „ani náhodou“ = “not a chance”.
+        - Czech „černý humor“ = “dark humor”; „šibeniční humor“ = “gallows humor”;
+          „to je přes čáru“ = “that's out of line”; „to je mazec“ = “that's wild /
+          that's intense”; „nech to plavat“ = “let it go”; „mám toho plný zuby“
+          = “I'm sick and tired of this”.
+        - Russian „ну конечно“ = “yeah, right / of course” according to tone;
+          „вот это поворот“ = “what a twist”; „мне бы твои проблемы“ =
+          “I wish I had your problems”; „шутки шутками“ = “joking aside”;
+          „как бы не так“ = “yeah, as if / not a chance”; „жесть“ can be
+          “that's rough / that's intense / that's messed up”, not one fixed phrase.
+        - “too soon” after a tragedy = “it's too soon for that joke”; “read the
+          room” = “notice the mood / understand the situation”; “the elephant in
+          the room” = the obvious unspoken issue; “not my circus” = “not my problem”;
+          “bless your heart” may be sincere or a pointed put-down depending on
+          context and variety; “you don't say” may express surprise or sarcasm.
+        - “dark humor” and “gallows humor” should retain their darker register,
+          not be cleaned up or made more graphic. Preserve who or what the joke
+          targets. Never turn a light joke into a cruel one.
+        - Preserve references to mythology, films, games, literature, history,
+          catchphrases and memes. “Achilles' heel”, “Pandora's box”, “Trojan
+          horse”, “Big Brother”, “Catch-22”, “red pill” and “the cake is a lie”
+          are recognizable allusions; do not replace them with unrelated local
+          references or explain them in the spoken line.
+        - Keep wordplay concise. If the pun cannot be recreated, preserve its
+          intent and the most important double meaning rather than inventing a
+          different punchline. Keep a running callback consistent within the scene.
+
     """.trimIndent()
 
     private val SLOVAK_PROFILE = """
@@ -438,6 +552,33 @@ internal object TargetLanguageLocalizationInstructions {
           Select by context; these are not fixed substitutions.
         - Do not invent missing words or complete cut-off sentences. Preserve only
           what is supported by the audio and available dialogue context.
+        HUMOUR, IRONY AND CULTURAL REFERENCES — NATIVE SLOVAK
+        - Preserve dry humor, deadpan delivery, sarcasm, irony, teasing, roasts,
+          innuendo, puns and dark/gallows humor. Do not explain a joke or make it
+          more vulgar than the original. Keep the same target and intensity.
+        - Czech „no jasně“ can be Slovak „no jasné“ sincerely or sarcastically;
+          „to se ti povedlo“ = „to sa ti teda podarilo“; „to je přes čáru“ =
+          „to je už cez čiaru“; „to mi hlava nebere“ = „tomu nerozumiem /
+          to mi hlava neberie“; „mám toho dost“ = „už toho mám dosť“;
+          „ani náhodou“ = „ani náhodou / v žiadnom prípade“.
+        - Russian „ну конечно“ = „no jasné“ with sarcasm when appropriate;
+          „вот это поворот“ = „to je teda zvrat“; „мне бы твои проблемы“ =
+          „kiežby som mal také problémy“; „шутки шутками“ = „žarty bokom“;
+          „как бы не так“ = „ani náhodou / to určite“ according to context.
+        - “dark humor” = „čierny humor“; “gallows humor” = „šibeničný humor“.
+          Keep the joke dark when the source is dark, but do not add cruelty.
+          “too soon” after a tragedy = „na také žarty je ešte skoro“.
+        - “read the room” = „vnímaj situáciu“; “not my circus, not my monkeys” =
+          „to nie je môj problém“; “the elephant in the room” = „slon v miestnosti /
+          očividná vec, o ktorej nikto nehovorí“; “break a leg” as a wish =
+          „zlom väz“; “bite the bullet” = „zatnúť zuby“.
+        - Preserve recognizable references such as Achilles' heel, Pandora's box,
+          Trojan horse, Big Brother, Catch-22, well-known film/game titles and
+          catchphrases. Use established Slovak forms where they exist; do not
+          replace one reference with an unrelated Czech or Slovak one.
+        - Distinguish „sranda“, „irónia“, „sarkazmus“, „čierny humor“, „trapné“,
+          „trápny“, „drsné“ and „šialené“ by meaning. Do not translate every
+          strong reaction as „to je sila“.
     """.trimIndent()
 
     private val GENERAL_PROFILE = """
