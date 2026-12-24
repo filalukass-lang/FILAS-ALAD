@@ -22,7 +22,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Volatile
     private var webSocket: WebSocket? = null
 
-    var onBinaryMessageReceived: (suspend (ByteArray) -> Unit)? = null
+    var onBinaryMessageReceived: (suspend (ByteArray, Long) -> Unit)? = null
+    var onOutputInterrupted: ((Long) -> Unit)? = null
     var onTextMessageReceived: ((String) -> Unit)? = null
     var onSourceTextReceived: ((String) -> Unit)? = null
     var onTurnComplete: (() -> Unit)? = null
@@ -85,13 +86,19 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         val pcmData: ByteArray
     )
 
+    private data class QueuedOutputAudio(
+        val generation: Long,
+        val base64Audio: String
+    )
+
     private val inputAudioGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    private val outputAudioGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     @Volatile
     private var inputAudioChannel: Channel<QueuedInputAudio>? = null
 
     @Volatile
-    private var outputAudioDecodeChannel: Channel<String>? = null
+    private var outputAudioDecodeChannel: Channel<QueuedOutputAudio>? = null
 
     private var inputAudioScope: CoroutineScope? = null
     private var inputAudioSenderJob: Job? = null
@@ -287,6 +294,11 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 ?: json.optJSONObject("server_content")
 
             if (serverContent != null) {
+                val outputWasInterrupted = serverContent.optBoolean("interrupted", false)
+                if (outputWasInterrupted) {
+                    handleOutputInterruption()
+                }
+
                 // Publish text immediately. The old order decoded potentially large
                 // Base64 audio parts first, delaying the first subtitle on the UI.
                 val outputTranscription = serverContent.optJSONObject("outputTranscription")
@@ -341,7 +353,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
                 // Only after captions have been handed off, decode/enqueue translated
                 // PCM. The audio path itself is unchanged and remains streaming.
-                if (parts != null) {
+                if (!outputWasInterrupted && parts != null) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
                         val inlineData = part.optJSONObject("inlineData")
@@ -625,7 +637,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     /**
      * Starts a bounded input pipeline for each Live session. AudioRecord's urgent
-     * capture thread only enqueues immutable 40ms PCM frames; Base64/JSON work and
+     * capture thread only enqueues immutable 100ms PCM frames; Base64/JSON work and
      * WebSocket queue management run independently on Dispatchers.IO.
      */
     @Synchronized
@@ -639,7 +651,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         )
         // Do not discard older translated speech if decoding briefly falls behind.
         // The downstream suspending player queue provides bounded backpressure.
-        val outputChannel = Channel<String>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
+        val outputChannel = Channel<QueuedOutputAudio>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         inputAudioChannel = channel
@@ -658,11 +670,17 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             }
         }
         outputAudioDecodeJob = scope.launch {
-            for (base64Audio in outputChannel) {
+            for (queuedAudio in outputChannel) {
+                if (queuedAudio.generation != outputAudioGeneration.get() || manuallyDisconnected) {
+                    continue
+                }
                 try {
-                    val audioBytes = Base64.decode(base64Audio, Base64.DEFAULT)
-                    if (audioBytes.isNotEmpty() && !manuallyDisconnected) {
-                        onBinaryMessageReceived?.invoke(audioBytes)
+                    val audioBytes = Base64.decode(queuedAudio.base64Audio, Base64.DEFAULT)
+                    if (audioBytes.isNotEmpty() &&
+                        !manuallyDisconnected &&
+                        queuedAudio.generation == outputAudioGeneration.get()
+                    ) {
+                        onBinaryMessageReceived?.invoke(audioBytes, queuedAudio.generation)
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not decode streamed translated audio part", e)
@@ -675,6 +693,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Synchronized
     private fun stopInputAudioPipeline() {
         inputAudioGeneration.incrementAndGet()
+        outputAudioGeneration.incrementAndGet()
         inputAudioChannel?.close()
         inputAudioChannel = null
         outputAudioDecodeChannel?.close()
@@ -689,10 +708,31 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     private fun enqueueTranslatedAudio(base64Audio: String) {
         val channel = outputAudioDecodeChannel ?: return
-        val result = channel.trySend(base64Audio)
+        val queuedAudio = QueuedOutputAudio(
+            generation = outputAudioGeneration.get(),
+            base64Audio = base64Audio
+        )
+        val result = channel.trySend(queuedAudio)
         if (result.isFailure) {
             Log.e(TAG, "Translated audio decode queue is full or closed; output part could not be queued")
         }
+    }
+
+    private fun handleOutputInterruption() {
+        val generation = outputAudioGeneration.incrementAndGet()
+        val channel = outputAudioDecodeChannel
+        if (channel != null) {
+            while (channel.tryReceive().isSuccess) {
+                // Discard model audio that belongs to the interrupted response.
+            }
+        }
+
+        try {
+            onOutputInterrupted?.invoke(generation)
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not flush interrupted translated audio", e)
+        }
+        Log.i(TAG, "Interrupted translated audio discarded (generation=$generation)")
     }
 
     fun sendAudioData(pcmData: ByteArray) {
