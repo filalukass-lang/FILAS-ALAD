@@ -861,6 +861,9 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Synchronized
     fun disconnect() {
         manuallyDisconnected = true
+        // A caller may disconnect to switch language and immediately reconnect.
+        // Clear any audio from the previous target/session before that new stream starts.
+        handleOutputInterruption()
         stopInputAudioPipeline()
         cancelPendingReconnect()
         synchronized(audioQueueLock) {
