@@ -325,23 +325,6 @@ internal object DomainLocalizationInstructions {
           Trojan horse = „троянский конь“; Big Brother = „Большой брат“;
           Catch-22 = „уловка-22“; red herring = „ложный след“;
           plot armor = „сюжетная броня“ where understood in fandom.
-        HUMOUR, IRONY AND DARK HUMOUR — ENGLISH
-        - Czech „tak určitě“ = “yeah, right”; „to se ti povedlo“ = “nice one /
-          real smooth” when sarcastic; „to je fakt výhra“ = “what a win” ironically;
-          „mám toho plný zuby“ = “I'm sick and tired of this”.
-        - Russian „ну конечно“ = “yeah, right / of course”; „вот это поворот“ =
-          “what a twist”; „мне бы твои проблемы“ = “I wish I had your problems”;
-          „шутки шутками“ = “joking aside”; „как бы не так“ = “yeah, as if /
-          not a chance”; „жесть“ = “that's rough / intense / messed up”.
-        - “dark humor” and “gallows humor” are distinct but related; preserve
-          the grim comic edge. “too soon” after tragedy means the joke is premature,
-          not a literal time measurement.
-        - “read the room” = understand the mood; “not my circus” = not my problem;
-          “elephant in the room” = the obvious unspoken issue; “break a leg” =
-          a good-luck wish; “bite the bullet” = endure something difficult.
-        - Keep “Achilles' heel”, “Pandora's box”, “Trojan horse”, “Big Brother”,
-          “Catch-22”, “red herring”, “Chekhov's gun”, “deus ex machina”, “MacGuffin”,
-          and “plot armor” recognizable. Use the established English expression.
         MMA / SPORT
         - “he's rocked” → „его потрясло / он потрясён после удара“; “he's out
           cold” → „он без сознания“; “he got clipped” → „он пропустил чистый
@@ -381,6 +364,23 @@ internal object DomainLocalizationInstructions {
           „vypadni“ / „сваливай“ → “get out / take off / beat it” by intensity;
           „nevymýšlej si“ / „не выдумывай“ → “don't make things up”;
           „to beru“ / „договорились“ → “deal / fair enough”.
+        HUMOUR, IRONY AND DARK HUMOUR — ENGLISH
+        - Czech „tak určitě“ = “yeah, right”; „to se ti povedlo“ = “nice one /
+          real smooth” when sarcastic; „to je fakt výhra“ = “what a win” ironically;
+          „mám toho plný zuby“ = “I'm sick and tired of this”.
+        - Russian „ну конечно“ = “yeah, right / of course”; „вот это поворот“ =
+          “what a twist”; „мне бы твои проблемы“ = “I wish I had your problems”;
+          „шутки шутками“ = “joking aside”; „как бы не так“ = “yeah, as if /
+          not a chance”; „жесть“ = “that's rough / intense / messed up”.
+        - “dark humor” and “gallows humor” are distinct but related; preserve
+          the grim comic edge. “too soon” after tragedy means the joke is premature,
+          not a literal time measurement.
+        - “read the room” = understand the mood; “not my circus” = not my problem;
+          “elephant in the room” = the obvious unspoken issue; “break a leg” =
+          a good-luck wish; “bite the bullet” = endure something difficult.
+        - Keep “Achilles' heel”, “Pandora's box”, “Trojan horse”, “Big Brother”,
+          “Catch-22”, “red herring”, “Chekhov's gun”, “deus ex machina”, “MacGuffin”,
+          and “plot armor” recognizable. Use the established English expression.
         MMA / SPORT
         - „je otřesený“ / „его потрясло“ → “he's rocked”;
           „je v bezvědomí“ / „он без сознания“ → “he's out cold”;
