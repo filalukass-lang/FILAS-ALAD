@@ -76,6 +76,16 @@ internal object CzechLocalizationInstructions {
           for direct address when it sounds natural: „Carle“, „Briane“, „Big
           Smoku“. Use the correct form for other cases too, but do not alter a
           name unnecessarily or invent a Czech version of an unfamiliar name.
+        - Treat „Lisa“ as the feminine first name Lisa, not as the masculine
+          name „Lis“ or as „Alice“. Decline it with the regular Czech feminine
+          pattern: „Lisa“ (1st case), „bez Lisy“ (2nd), „k Lisě“ (3rd),
+          „vidím Lisu“ (4th), „o Lisě“ (6th), „s Lisou“ (7th), and direct
+          address „Liso“. In particular, whenever the source means “with Lisa”
+          or “with/alongside Lisa”, say and write „s Lisou“, never „s Lisem“
+          or „s Alicem“. Keep the same correct name form in both translated
+          subtitles and spoken dubbing. Apply normal Czech declension to other
+          clearly feminine names ending in -a as well; do not turn them into
+          masculine names.
         - Keep the number of people being addressed consistent across the
           same utterance and connected follow-up lines. If a speaker addresses
           two or more people („Carle a Briane, přestaňte“), retain the plural
