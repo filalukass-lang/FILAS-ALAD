@@ -317,7 +317,7 @@ internal object DomainLocalizationInstructions {
 
     private val RUSSIAN_GLOSSARY = """
         RUSSIAN LIVE SPEECH AND DOMAIN PHRASEBOOK
-        CZECH / ENGLISH → NATURAL RUSSIAN
+        CZECH / ENGLISH / SLOVAK → NATURAL RUSSIAN
         - “come on” / „no tak“ → „ну давай / да брось / ну же“ by intent;
           “hold on” / „počkej“ → „подожди / погоди“; “give me a break” /
           „dej pokoj“ → „да отстань / ну хватит“; “I'm in” / „jdu do toho“ →
@@ -329,6 +329,23 @@ internal object DomainLocalizationInstructions {
           „mám toho dost“ / “I've had enough” → „с меня хватит“;
           „nech mě být“ / “leave me alone” → „оставь меня в покое“;
           „to myslíš vážně?“ → „ты серьёзно?“; „to beru“ → „идёт / договорились“.
+        SLOVAK → NATURAL RUSSIAN
+        - „čo robíš?“ → „что делаешь? / чем занимаешься?“; „čo sa deje?“ →
+          „что происходит? / что случилось?“; „čo tým myslíš?“ → „что ты имеешь
+          в виду? / в смысле?“; „daj pokoj“ → „оставь меня в покое / отстань“
+          by intensity; „nepreháňaj“ → „не преувеличивай / да брось“.
+        - „nemám šajnu“ → „понятия не имею“; „som v keli“ → „я попал / мне
+          конец“ by force; „mám toho dosť“ → „с меня хватит“; „vykašli sa na to“
+          → „забудь об этом / оставь это“; „ani náhodou“ → „ни за что / даже
+          не думай“.
+        - „no jasné“ can be sincere „ну конечно“ or sarcastic „ага, конечно“;
+          „to sa ti podarilo“ can be sincere „ну молодец“ or sarcastic
+          „ну ты и устроил“; „to je sila“ → „вот это да / ничего себе / жесть“
+          by context; „to mi hlava neberie“ → „у меня это в голове не укладывается“.
+        - „žarty bokom“ → „шутки в сторону“; „to je trapas“ → „вот это неловко /
+          ну и позор“ by intensity; „mám v paži“ → „мне плевать“ at the same
+          bluntness level. Preserve the Slovak speaker's intent; do not make a
+          neutral phrase rude or soften deliberately rude speech.
         ЮМОР, ИРОНИЯ И ЧЁРНЫЙ ЮМОР — RUSSIAN
         - “yeah, right” / „jo, jasně“ sarcastically = „ага, конечно / ну да,
           конечно“; “nice going” = „ну ты молодец“ with sarcastic tone;
@@ -378,8 +395,8 @@ internal object DomainLocalizationInstructions {
 
     private val ENGLISH_GLOSSARY = """
         ENGLISH LIVE SPEECH AND DOMAIN PHRASEBOOK
-        CZECH / RUSSIAN → NATURAL ENGLISH
-        - „dej pokoj“ / „отстань“ → “leave me alone / give me a rest”;
+        CZECH / RUSSIAN / SLOVAK → NATURAL ENGLISH
+        - „dej pokoj“ / „отстань“ → “leave me alone / give me a break”;
           „to myslíš vážně?“ / „ты серьёзно?“ → “are you serious?”;
           „to je mazec“ / „вот это жесть“ → “that's wild / that's intense”;
           „jdu do toho“ / „я в деле“ → “I'm in / I'm up for it”;
@@ -391,6 +408,22 @@ internal object DomainLocalizationInstructions {
           „vypadni“ / „сваливай“ → “get out / take off / beat it” by intensity;
           „nevymýšlej si“ / „не выдумывай“ → “don't make things up”;
           „to beru“ / „договорились“ → “deal / fair enough”.
+        SLOVAK → NATURAL ENGLISH
+        - „čo robíš?“ → “what are you doing?”; „čo sa deje?“ → “what's going on? /
+          what happened?”; „čo tým myslíš?“ → “what do you mean?”; „daj pokoj“ →
+          “leave me alone / give it a rest”; „nepreháňaj“ → “don't exaggerate /
+          come on” by tone.
+        - „nemám šajnu“ → “I have no idea”; „som v keli“ → “I'm screwed / I'm in
+          trouble” by force; „mám toho dosť“ → “I've had enough”; „vykašli sa na to“
+          → “forget it / let it go”; „ani náhodou“ → “not a chance / no way”.
+        - „no jasné“ can mean sincere “of course” or sarcastic “yeah, right”;
+          „to sa ti podarilo“ can be sincere “well done” or sarcastic “nice one /
+          real smooth”; „to je sila“ → “that's wild / that's intense / that's
+          something else” by context; „to mi hlava neberie“ → “I can't wrap my
+          head around that”.
+        - „žarty bokom“ → “joking aside”; „to je trapas“ → “that's embarrassing /
+          what an awkward moment”; „mám v paži“ → “I don't give a damn / I couldn't
+          care less” at the source's level of bluntness. Keep the speaker's register.
         HUMOUR, IRONY AND DARK HUMOUR — ENGLISH
         - Czech „tak určitě“ = “yeah, right”; „to se ti povedlo“ = “nice one /
           real smooth” when sarcastic; „to je fakt výhra“ = “what a win” ironically;
