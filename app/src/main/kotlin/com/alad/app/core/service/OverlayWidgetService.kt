@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 
 // Text sampling is intentionally throttled; the control dock itself observes only
 // discrete session states and does not subscribe to the live audio-amplitude stream.
-private const val OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS = 100L
+private const val OVERLAY_SUBTITLE_SAMPLE_INTERVAL_MS = 50L
 private const val OVERLAY_SOURCE_SAMPLE_INTERVAL_MS = 180L
 private const val FLOATING_CAPTION_MAX_LINES = 2
 
