@@ -351,8 +351,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     onSourceTextReceived?.invoke(sourceText)
                 }
 
-                // Only after captions have been handed off, decode/enqueue translated
-                // PCM. The audio path itself is unchanged and remains streaming.
+                // Hand captions off first, then enqueue translated PCM on the dedicated
+                // decoder worker. Interrupted turns are discarded before they can be replayed.
                 if (!outputWasInterrupted && parts != null) {
                     for (i in 0 until parts.length()) {
                         val part = parts.getJSONObject(i)
