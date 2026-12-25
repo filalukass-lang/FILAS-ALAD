@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -17,12 +18,18 @@ struct Engine {
     llama_context* context = nullptr;
     const llama_vocab* vocab = nullptr;
     std::mutex mutex;
+    std::atomic<bool> cancelled{false};
 
     ~Engine() {
         if (context) llama_free(context);
         if (model) llama_model_free(model);
     }
 };
+
+bool should_abort_inference(void* user_data) {
+    auto* engine = static_cast<Engine*>(user_data);
+    return engine->cancelled.load(std::memory_order_relaxed);
+}
 
 void set_batch(llama_batch_ext* batch, const llama_token* tokens, int32_t count) {
     llama_batch_ext_clear(batch);
@@ -82,6 +89,7 @@ Java_com_alad_app_offline_EuroLlmBridge_load(
             return 0;
         }
         engine->vocab = llama_model_get_vocab(engine->model);
+        llama_set_abort_callback(engine->context, should_abort_inference, engine.get());
         return reinterpret_cast<jlong>(engine.release());
     } catch (const std::exception& e) {
         __android_log_print(ANDROID_LOG_ERROR, TAG, "EuroLLM load exception: %s", e.what());
@@ -104,6 +112,7 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
     if (input.empty()) return to_java(env, "");
 
     std::lock_guard<std::mutex> lock(engine->mutex);
+    engine->cancelled.store(false, std::memory_order_relaxed);
     const int32_t needed = -llama_tokenize(
         engine->vocab, input.c_str(), (int32_t) input.size(), nullptr, 0, true, true);
     if (needed <= 0 || needed > 1400) {
@@ -172,6 +181,12 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
         return to_java(env, "");
     }
     return to_java(env, output);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_alad_app_offline_EuroLlmBridge_cancel(JNIEnv*, jobject, jlong handle) {
+    auto* engine = reinterpret_cast<Engine*>(handle);
+    if (engine) engine->cancelled.store(true, std::memory_order_relaxed);
 }
 
 extern "C" JNIEXPORT void JNICALL
