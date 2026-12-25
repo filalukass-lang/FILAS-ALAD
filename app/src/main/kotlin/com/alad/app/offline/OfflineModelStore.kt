@@ -11,7 +11,6 @@ import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 private const val MIN_VOXNEXUS_TRANSLATION_BYTES = 300L * 1024L * 1024L
-private const val MIN_EUROLLM_BYTES = 500L * 1024L * 1024L
 private const val MIN_ONNX_MODEL_FILE_BYTES = 64L * 1024L
 private const val MIN_TOKEN_FILE_BYTES = 1024L
 
@@ -20,7 +19,6 @@ class OfflineModelStore(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "voxo-offline-models")
     val translationModel: File get() = File(root, "VoxNexus-MT-0.6B-Q4_0.gguf")
-    val euroLlmModel: File get() = File(root, "EuroLLM-1.7B-Instruct-Q4_K_M.gguf")
     val englishAsrDir: File get() = File(root, "asr-vox-nexus-en")
     val russianAsrDir: File get() = File(root, "asr-whisper-base-ru")
 
@@ -28,9 +26,6 @@ class OfflineModelStore(context: Context) {
 
     fun hasTranslationModel(): Boolean =
         translationModel.isFile && translationModel.length() >= MIN_VOXNEXUS_TRANSLATION_BYTES
-
-    fun hasEuroLlmModel(): Boolean =
-        euroLlmModel.isFile && euroLlmModel.length() >= MIN_EUROLLM_BYTES
 
     private fun isUsableAsrFile(file: File): Boolean {
         val minimumBytes = if (file.extension.equals("onnx", ignoreCase = true)) {
@@ -81,7 +76,6 @@ class OfflineModelStore(context: Context) {
         val voskRu = speechModel("ru").walkTopDown().filter { it.isFile }.toList()
         return listOf(
             describe("VoxNexus MT", hasTranslationModel(), listOf(translationModel)),
-            describe("EuroLLM", hasEuroLlmModel(), listOf(euroLlmModel)),
             describe("English Zipformer ASR", hasVoxNexusEnglishAsr(), enFiles),
             describe("Russian Whisper Base", hasWhisperRussianAsr(), ruFiles),
             describe("Legacy Vosk EN", hasSpeechModel("en"), voskEn),
@@ -111,10 +105,6 @@ class OfflineModelStore(context: Context) {
         translationModel
     }
 
-
-    suspend fun importEuroLlmModel(uri: Uri): File = withContext(Dispatchers.IO) {
-        importGguf(uri, euroLlmModel, MIN_EUROLLM_BYTES)
-    }
 
     /**
      * Imports the official sherpa-onnx streaming Zipformer English model
@@ -148,26 +138,6 @@ class OfflineModelStore(context: Context) {
      */
     suspend fun importWhisperRussianAsr(uris: List<Uri>): File =
         importAsrFiles(uris, russianAsrDir, setOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"))
-
-    private suspend fun importGguf(uri: Uri, destination: File, minimumBytes: Long): File {
-        root.mkdirs()
-        val temp = File(root, destination.name + ".importing")
-        appContext.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(temp).use { output -> input.copyTo(output, 1024 * 1024) }
-        } ?: error("The selected model file cannot be opened.")
-        require(temp.length() >= minimumBytes) { "The GGUF file is too small to be a valid model." }
-        temp.inputStream().use { input ->
-            val magic = ByteArray(4)
-            require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
-                "This is not a valid GGUF model."
-            }
-        }
-        check(temp.renameTo(destination) || run {
-            temp.copyTo(destination, overwrite = true)
-            temp.delete()
-        }) { "Could not install the GGUF model." }
-        return destination
-    }
 
     private suspend fun importAsrFiles(
         uris: List<Uri>,
