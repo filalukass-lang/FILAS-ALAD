@@ -82,7 +82,7 @@ class OfflineModelStore(context: Context) {
         return listOf(
             describe("VoxNexus MT", hasTranslationModel(), listOf(translationModel)),
             describe("EuroLLM", hasEuroLlmModel(), listOf(euroLlmModel)),
-            describe("English VoxNexus ASR", hasVoxNexusEnglishAsr(), enFiles),
+            describe("English Zipformer ASR", hasVoxNexusEnglishAsr(), enFiles),
             describe("Russian Whisper Base", hasWhisperRussianAsr(), ruFiles),
             describe("Legacy Vosk EN", hasSpeechModel("en"), voskEn),
             describe("Legacy Vosk RU", hasSpeechModel("ru"), voskRu)
