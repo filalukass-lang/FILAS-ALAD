@@ -95,7 +95,9 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
             decodingMethod = "greedy_search"
         )
     )
-    private val pending = ArrayList<Float>(SAMPLE_RATE * MAX_SEGMENT_SECONDS)
+    // Retain float chunks rather than boxing every sample into ArrayList<Float>.
+    private val pendingChunks = ArrayList<FloatArray>()
+    private var pendingSamples = 0
     private var silenceSamples = 0
 
     @Synchronized
@@ -107,24 +109,32 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
         if (speech) silenceSamples = 0 else silenceSamples += samples.size
 
         // Keep a short lead-in and trailing silence for Whisper's acoustic context.
-        if (pending.isEmpty() && !speech) return emptyList()
-        pending.addAll(samples.toList())
+        if (pendingSamples == 0 && !speech) return emptyList()
+        pendingChunks += samples
+        pendingSamples += samples.size
 
-        val longEnoughToFlush = silenceSamples >= SAMPLE_RATE * TRAILING_SILENCE_SECONDS
-        val reachedSafetyLimit = pending.size >= SAMPLE_RATE * MAX_SEGMENT_SECONDS
+        val longEnoughToFlush = silenceSamples >= (SAMPLE_RATE * TRAILING_SILENCE_SECONDS).toInt()
+        val reachedSafetyLimit = pendingSamples >= SAMPLE_RATE * MAX_SEGMENT_SECONDS
         if (!longEnoughToFlush && !reachedSafetyLimit) return emptyList()
 
         val result = decodePending()
-        pending.clear()
+        pendingChunks.clear()
+        pendingSamples = 0
         silenceSamples = 0
         return if (result.isNotBlank()) listOf(result) else emptyList()
     }
 
     private fun decodePending(): String {
-        if (pending.size < SAMPLE_RATE / 2) return ""
+        if (pendingSamples < SAMPLE_RATE / 2) return ""
+        val joined = FloatArray(pendingSamples)
+        var offset = 0
+        for (chunk in pendingChunks) {
+            chunk.copyInto(joined, destinationOffset = offset)
+            offset += chunk.size
+        }
         val stream: OfflineStream = recognizer.createStream()
         return try {
-            stream.acceptWaveform(pending.toFloatArray(), SAMPLE_RATE)
+            stream.acceptWaveform(joined, SAMPLE_RATE)
             recognizer.decode(stream)
             recognizer.getResult(stream).text.trim()
         } catch (e: Exception) {
@@ -137,8 +147,8 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
 
     override fun close() {
         synchronized(this) {
-            if (pending.isNotEmpty()) decodePending()
-            pending.clear()
+            pendingChunks.clear()
+            pendingSamples = 0
         }
         recognizer.release()
     }
