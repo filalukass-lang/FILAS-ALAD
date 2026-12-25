@@ -20,9 +20,10 @@ class EuroLlmEngine private constructor(
     private var handle: Long
 ) : Closeable {
     @Synchronized
-    fun translate(prompt: String): String {
+    fun translate(prompt: String, maxTokens: Int = DEFAULT_MAX_TOKENS): String {
         check(handle != 0L) { "EuroLLM is not loaded." }
-        val result = bridge.translate(handle, prompt, 180).trim()
+        require(maxTokens in 16..96) { "EuroLLM output limit must be between 16 and 96 tokens." }
+        val result = bridge.translate(handle, prompt, maxTokens).trim()
         val errorPrefix = "[[VOXO_EUROLLM_ERROR:"
         if (result.startsWith(errorPrefix) && result.endsWith("]]")) {
             val detail = result.removePrefix(errorPrefix).removeSuffix("]]").trim()
@@ -48,6 +49,8 @@ class EuroLlmEngine private constructor(
     }
 
     companion object {
+        private const val DEFAULT_MAX_TOKENS = 64
+
         fun open(nativeLibraryDir: String, modelPath: String, threadCount: Int = 3): EuroLlmEngine {
             val bridge = EuroLlmBridge()
             val handle = bridge.load(nativeLibraryDir, modelPath, threadCount)
