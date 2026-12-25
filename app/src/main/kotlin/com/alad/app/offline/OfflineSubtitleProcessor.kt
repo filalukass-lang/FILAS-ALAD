@@ -9,6 +9,7 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.Closeable
 import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -45,6 +46,11 @@ class OfflineSubtitleProcessor(
             }
         }
     )
+    // Native inference must never leave the subtitle path looking active forever.
+    // The watchdog cancels only the offline EuroLLM request; the online engine is untouched.
+    private val euroLlmWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "VOXO-EuroLLM-Watchdog").apply { isDaemon = true }
+    }
     @Volatile private var worker: Thread? = null
     @Volatile private var voskModel: Model? = null
     @Volatile private var recognizer: Recognizer? = null
@@ -103,7 +109,7 @@ class OfflineSubtitleProcessor(
                 euroLlmEngine = EuroLlmEngine.open(
                     appContext.applicationInfo.nativeLibraryDir,
                     store.euroLlmModel.absolutePath,
-                    threadCount = 2
+                    threadCount = 3
                 )
             } else {
                 engine = VoxNexusEngine.open(
@@ -171,14 +177,16 @@ class OfflineSubtitleProcessor(
 
     private fun translate(text: String) {
         if (!running.get() || text.isBlank()) return
-        onStatus("Offline: anglická řeč rozpoznána, překládám do češtiny…")
+        onStatus(
+            if (useEuroLlm) "Offline: EuroLLM překládá rozpoznanou větu do češtiny…"
+            else "Offline: anglická řeč rozpoznána, překládám do češtiny…"
+        )
         Log.d(TAG, "ASR recognized " + text.length + " characters")
         translatorExecutor.execute {
             try {
                 val translated = if (useEuroLlm) {
                     val prompt = contextManager.buildEuroLlmPrompt(text, sourceLanguage)
-                    val raw = euroLlmEngine?.translate(prompt).orEmpty()
-                    contextManager.cleanOutput(raw)
+                    contextManager.cleanOutput(translateWithEuroLlm(prompt))
                 } else {
                     val raw = engine?.translate(text, engineSourceLanguage, engineTargetLanguage)?.text.orEmpty()
                     contextManager.cleanOutput(raw)
@@ -201,6 +209,34 @@ class OfflineSubtitleProcessor(
         }
     }
 
+    private fun translateWithEuroLlm(prompt: String): String {
+        val activeEngine = euroLlmEngine ?: error("EuroLLM is not loaded.")
+        val timedOut = AtomicBoolean(false)
+        val timeoutTask = euroLlmWatchdog.schedule({
+            timedOut.set(true)
+            Log.e(TAG, "EuroLLM subtitle inference exceeded ${EUROLLM_TIMEOUT_SECONDS}s; cancelling native generation")
+            activeEngine.cancel()
+        }, EUROLLM_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+        try {
+            val result = activeEngine.translate(prompt, EUROLLM_MAX_OUTPUT_TOKENS)
+            check(!timedOut.get()) {
+                "EuroLLM překlad překročil limit ${EUROLLM_TIMEOUT_SECONDS} sekund. Zkus kratší repliku nebo ověř model."
+            }
+            return result
+        } catch (error: Throwable) {
+            if (timedOut.get()) {
+                throw IllegalStateException(
+                    "EuroLLM překlad překročil limit ${EUROLLM_TIMEOUT_SECONDS} sekund a byl bezpečně zastaven.",
+                    error
+                )
+            }
+            throw error
+        } finally {
+            timeoutTask.cancel(false)
+        }
+    }
+
     override fun close() {
         running.set(false)
         val activeWorker = worker
@@ -211,6 +247,7 @@ class OfflineSubtitleProcessor(
         // or the UI thread while native inference is winding down.
         engine?.cancel()
         euroLlmEngine?.cancel()
+        euroLlmWatchdog.shutdownNow()
         translatorExecutor.shutdownNow()
         queue.clear()
 
@@ -259,5 +296,9 @@ class OfflineSubtitleProcessor(
         }
     }
 
-    companion object { private const val TAG = "VOXO-Offline" }
+    companion object {
+        private const val TAG = "VOXO-Offline"
+        private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
+        private const val EUROLLM_TIMEOUT_SECONDS = 60L
+    }
 }
