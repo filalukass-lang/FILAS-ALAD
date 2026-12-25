@@ -143,8 +143,6 @@ class AudioDubbingForegroundService : Service() {
                 val repository = UserPreferencesRepository(applicationContext)
 
                 val offlineEnabled = repository.offlineSubtitlesEnabledFlow.first()
-                val offlineMtEngine = repository.offlineMtEngineFlow.first()
-                val offlineContextEnabled = repository.offlineContextEnabledFlow.first()
                 val sourceLang = repository.sourceLangFlow.first()
                 val apiKey = if (offlineEnabled) "" else repository.apiKeyFlow.first()
                 val targetLang = repository.targetLangFlow.first()
@@ -197,9 +195,7 @@ class AudioDubbingForegroundService : Service() {
                                 DubbingSessionRepository.setConnectionStatus("Offline error: ${error.message}")
                             }
                             Log.e(TAG, "Offline subtitle processor error", error)
-                        },
-                        translationEngine = offlineMtEngine,
-                        contextEnabled = offlineContextEnabled
+                        }
                     )
                     try {
                         processor.start()
