@@ -539,21 +539,19 @@ fun FloatingCinemaSubtitles(
                 }
             }
 
-            // In offline mode, show a compact diagnostic while no Czech caption is
-            // available yet. Online overlay presentation remains unchanged.
-            val offlineFailure = connectionStatus.startsWith("Offline error", ignoreCase = true) ||
-                connectionStatus.startsWith("Offline setup failed", ignoreCase = true)
-            if (offlineFailure ||
-                (liveSubtitleText.isEmpty() && connectionStatus.startsWith("Offline", ignoreCase = true))) {
+            // Keep offline processing feedback visible even while translated words
+            // are on screen. This makes listening, queueing, translating and failures
+            // distinguishable without changing the online subtitle layout.
+            if (connectionStatus.startsWith("Offline", ignoreCase = true)) {
                 Text(
                     text = connectionStatus,
-                    color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 10.sp,
-                    lineHeight = 13.sp,
+                    color = Color.White.copy(alpha = 0.68f),
+                    fontSize = 9.sp,
+                    lineHeight = 12.sp,
                     textAlign = TextAlign.Center,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
+                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 2.dp)
                 )
             }
 
