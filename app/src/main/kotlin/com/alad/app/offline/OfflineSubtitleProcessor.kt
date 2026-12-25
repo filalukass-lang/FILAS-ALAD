@@ -45,13 +45,23 @@ class OfflineSubtitleProcessor(
         check(store.hasSpeechModel(sourceLanguage)) { "Import the Vosk ${sourceLanguage.uppercase()} speech model first." }
         check(store.hasTranslationModel()) { "Import the VoxNexus Q4_0 translation model first." }
 
-        LibVosk.setLogLevel(LogLevel.WARNINGS)
-        voskModel = Model(store.speechModel(sourceLanguage).absolutePath)
-        recognizer = Recognizer(voskModel, 16000.0f)
-        engine = VoxNexusEngine.open(appContext.applicationInfo.nativeLibraryDir, store.translationModel.absolutePath)
-        val languages = engine!!.languages
-        check(sourceLanguage in languages && targetLanguage in languages) {
-            "The imported VoxNexus model does not expose the required $sourceLanguage → $targetLanguage direction."
+        try {
+            LibVosk.setLogLevel(LogLevel.WARNINGS)
+            voskModel = Model(store.speechModel(sourceLanguage).absolutePath)
+            recognizer = Recognizer(voskModel, 16000.0f)
+            engine = VoxNexusEngine.open(appContext.applicationInfo.nativeLibraryDir, store.translationModel.absolutePath)
+            val languages = engine!!.languages
+            check(sourceLanguage in languages && targetLanguage in languages) {
+                "The imported VoxNexus model does not expose the required $sourceLanguage → $targetLanguage direction."
+            }
+        } catch (e: Throwable) {
+            recognizer?.close()
+            recognizer = null
+            voskModel?.close()
+            voskModel = null
+            engine?.close()
+            engine = null
+            throw e
         }
         running.set(true)
         worker = Thread(::processAudio, "VOXO-Offline-ASR").apply { isDaemon = true; start() }
@@ -104,13 +114,16 @@ class OfflineSubtitleProcessor(
     override fun close() {
         running.set(false)
         worker?.interrupt()
-        worker?.join(500)
+        worker?.join(1500)
         worker = null
+        // Cancel a native inference before releasing its model handle.
+        engine?.cancel()
+        translatorExecutor.shutdownNow()
+        translatorExecutor.awaitTermination(1500, TimeUnit.MILLISECONDS)
         recognizer?.close()
         recognizer = null
         voskModel?.close()
         voskModel = null
-        translatorExecutor.shutdownNow()
         engine?.close()
         engine = null
         queue.clear()
