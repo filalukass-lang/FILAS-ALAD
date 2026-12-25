@@ -22,6 +22,7 @@ import com.alad.app.core.audio.AudioUtils
 import com.alad.app.core.network.ALADWebSocketManager
 import com.alad.app.data.repository.DubbingSessionRepository
 import com.alad.app.data.repository.UserPreferencesRepository
+import com.alad.app.offline.OfflineSubtitleProcessor
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -59,6 +60,7 @@ class AudioDubbingForegroundService : Service() {
 
     private var mediaProjection: MediaProjection? = null
     private var audioCaptureManager: AudioCaptureManager? = null
+    @Volatile private var offlineSubtitleProcessor: OfflineSubtitleProcessor? = null
     @Volatile private var audioPlayerManager: AudioPlayerManager? = null
     @Volatile private var webSocketManager: ALADWebSocketManager? = null
     private var settingsObservationJob: Job? = null
@@ -138,7 +140,9 @@ class AudioDubbingForegroundService : Service() {
             try {
                 val repository = UserPreferencesRepository(applicationContext)
 
-                val apiKey = repository.apiKeyFlow.first()
+                val offlineEnabled = repository.offlineSubtitlesEnabledFlow.first()
+                val sourceLang = repository.sourceLangFlow.first()
+                val apiKey = if (offlineEnabled) "" else repository.apiKeyFlow.first()
                 val targetLang = repository.targetLangFlow.first()
                 val targetDialect = repository.targetDialectFlow.first()
                 val volumeRatio = repository.volumeRatioFlow.first()
@@ -155,6 +159,39 @@ class AudioDubbingForegroundService : Service() {
                 DubbingSessionRepository.setOriginalVolumeRatio(originalVolume)
                 DubbingSessionRepository.setOriginalMuted(isOriginalMuted)
                 DubbingSessionRepository.setShowDualSubtitles(showDualSubtitles)
+
+                // Offline subtitles are an exclusive backend: no Gemini socket, audio player or
+                // generated dubbing is started. The existing online path below remains unchanged.
+                if (offlineEnabled) {
+                    val processor = OfflineSubtitleProcessor(
+                        context = applicationContext,
+                        sourceLanguage = sourceLang,
+                        targetLanguage = targetLang,
+                        onSubtitle = { translated ->
+                            DubbingSessionRepository.appendSubtitleText(translated)
+                            DubbingSessionRepository.onTurnComplete()
+                        },
+                        onStatus = { status -> DubbingSessionRepository.setConnectionStatus(status) },
+                        onError = { error ->
+                            DubbingSessionRepository.setConnectionStatus("Offline error: ${error.message}")
+                            Log.e(TAG, "Offline subtitle processor error", error)
+                        }
+                    )
+                    processor.start()
+                    offlineSubtitleProcessor = processor
+                    audioCaptureManager = AudioCaptureManager()
+                    mediaProjection?.let { projection ->
+                        audioCaptureManager?.startCapture(projection, applicationInfo.uid) { pcmData ->
+                            processor.offer(pcmData)
+                            val currentAmp = DubbingSessionRepository.audioAmplitude.value
+                            DubbingSessionRepository.setAudioAmplitude(
+                                AudioUtils.processPcmAmplitude(pcmData, currentAmp)
+                            )
+                        }
+                    }
+                    DubbingSessionRepository.setConnectionStatus("Offline subtitles active")
+                    return@launch
+                }
 
                 val okHttpClient = OkHttpClient.Builder()
                     .pingInterval(15, TimeUnit.SECONDS)
@@ -313,6 +350,9 @@ class AudioDubbingForegroundService : Service() {
 
         audioCaptureManager?.stopCapture()
         audioCaptureManager = null
+
+        offlineSubtitleProcessor?.close()
+        offlineSubtitleProcessor = null
 
         audioPlayerManager?.stop()
         audioPlayerManager = null
