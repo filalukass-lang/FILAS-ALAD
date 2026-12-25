@@ -103,7 +103,7 @@ class OfflineSubtitleProcessor(
                 euroLlmEngine = EuroLlmEngine.open(
                     appContext.applicationInfo.nativeLibraryDir,
                     store.euroLlmModel.absolutePath,
-                    threadCount = 3
+                    threadCount = 2
                 )
             } else {
                 engine = VoxNexusEngine.open(
