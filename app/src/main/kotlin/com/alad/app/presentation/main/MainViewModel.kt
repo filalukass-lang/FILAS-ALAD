@@ -39,12 +39,6 @@ class MainViewModel(private val repository: UserPreferencesRepository) : ViewMod
     val offlineSubtitlesEnabled: StateFlow<Boolean> = repository.offlineSubtitlesEnabledFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    val offlineMtEngine: StateFlow<String> = repository.offlineMtEngineFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "VOXNEXUS")
-
-    val offlineContextEnabled: StateFlow<Boolean> = repository.offlineContextEnabledFlow
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
-
     val targetLang: StateFlow<String> = repository.targetLangFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "cs")
 
@@ -180,20 +174,6 @@ class MainViewModel(private val repository: UserPreferencesRepository) : ViewMod
         viewModelScope.launch(exceptionHandler) {
             try { repository.updateOfflineSubtitlesEnabled(enabled) }
             catch (e: Exception) { Log.e("MainViewModel", "Failed to update offline subtitle mode", e) }
-        }
-    }
-
-    fun setOfflineMtEngine(engine: String) {
-        viewModelScope.launch(exceptionHandler) {
-            try { repository.updateOfflineMtEngine(engine) }
-            catch (e: Exception) { Log.e("MainViewModel", "Failed to update offline translation engine", e) }
-        }
-    }
-
-    fun setOfflineContextEnabled(enabled: Boolean) {
-        viewModelScope.launch(exceptionHandler) {
-            try { repository.updateOfflineContextEnabled(enabled) }
-            catch (e: Exception) { Log.e("MainViewModel", "Failed to update offline context setting", e) }
         }
     }
 
