@@ -2,6 +2,7 @@ package com.alad.app.offline
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -13,10 +14,24 @@ class OfflineModelStore(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "voxo-offline-models")
     val translationModel: File get() = File(root, "VoxNexus-MT-0.6B-Q4_0.gguf")
+    val euroLlmModel: File get() = File(root, "EuroLLM-1.7B-Instruct-Q4_K_M.gguf")
+    val englishAsrDir: File get() = File(root, "asr-vox-nexus-en")
+    val russianAsrDir: File get() = File(root, "asr-whisper-base-ru")
 
     fun speechModel(language: String): File = File(root, "vosk-$language")
 
     fun hasTranslationModel(): Boolean = translationModel.isFile && translationModel.length() > 1024L * 1024L
+    fun hasEuroLlmModel(): Boolean = euroLlmModel.isFile && euroLlmModel.length() > 500L * 1024L * 1024L
+    fun hasVoxNexusEnglishAsr(): Boolean =
+        File(englishAsrDir, "encoder.onnx").isFile &&
+            File(englishAsrDir, "decoder.onnx").isFile &&
+            File(englishAsrDir, "joiner.onnx").isFile &&
+            File(englishAsrDir, "tokens.txt").isFile
+    fun hasWhisperRussianAsr(): Boolean =
+        File(russianAsrDir, "base-encoder.int8.onnx").isFile &&
+            File(russianAsrDir, "base-decoder.int8.onnx").isFile &&
+            File(russianAsrDir, "base-tokens.txt").isFile
+
     fun hasSpeechModel(language: String): Boolean =
         language in setOf("en", "ru") && File(speechModel(language), "conf/model.conf").isFile
 
@@ -38,6 +53,82 @@ class OfflineModelStore(context: Context) {
             temp.delete()
         }
         translationModel
+    }
+
+
+    suspend fun importEuroLlmModel(uri: Uri): File = withContext(Dispatchers.IO) {
+        importGguf(uri, euroLlmModel, 500L * 1024L * 1024L)
+    }
+
+    /**
+     * Imports the four INT8 ONNX files from VoxNexus-ASR-en-24M-v1/int8.
+     * Select encoder.onnx, decoder.onnx, joiner.onnx and tokens.txt together.
+     */
+    suspend fun importVoxNexusEnglishAsr(uris: List<Uri>): File =
+        importAsrFiles(uris, englishAsrDir, setOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"))
+
+    /**
+     * Imports the multilingual Whisper Base INT8 encoder/decoder and token table.
+     * Select base-encoder.int8.onnx, base-decoder.int8.onnx and base-tokens.txt together.
+     */
+    suspend fun importWhisperRussianAsr(uris: List<Uri>): File =
+        importAsrFiles(uris, russianAsrDir, setOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt"))
+
+    private suspend fun importGguf(uri: Uri, destination: File, minimumBytes: Long): File {
+        root.mkdirs()
+        val temp = File(root, destination.name + ".importing")
+        appContext.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(temp).use { output -> input.copyTo(output, 1024 * 1024) }
+        } ?: error("The selected model file cannot be opened.")
+        require(temp.length() >= minimumBytes) { "The GGUF file is too small to be a valid model." }
+        temp.inputStream().use { input ->
+            val magic = ByteArray(4)
+            require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
+                "This is not a valid GGUF model."
+            }
+        }
+        check(temp.renameTo(destination) || run {
+            temp.copyTo(destination, overwrite = true)
+            temp.delete()
+        }) { "Could not install the GGUF model." }
+        return destination
+    }
+
+    private suspend fun importAsrFiles(
+        uris: List<Uri>,
+        destination: File,
+        requiredFiles: Set<String>
+    ): File = withContext(Dispatchers.IO) {
+        require(uris.size >= requiredFiles.size) { "Select all ${requiredFiles.size} model files at once." }
+        root.mkdirs()
+        val staging = File(root, destination.name + ".importing")
+        staging.deleteRecursively()
+        staging.mkdirs()
+        try {
+            val imported = mutableSetOf<String>()
+            for (uri in uris) {
+                val name = appContext.contentResolver.query(
+                    uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: uri.lastPathSegment?.substringAfterLast('/') ?: error("Cannot read selected model filename.")
+                require(name in requiredFiles) { "Unexpected model file: $name" }
+                val output = File(staging, name)
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(output).use { stream -> input.copyTo(stream, 1024 * 1024) }
+                } ?: error("Cannot read model file $name.")
+                require(output.length() > 100L) { "Model file $name is empty." }
+                imported += name
+            }
+            val missing = requiredFiles - imported
+            require(missing.isEmpty()) { "Missing model files: ${missing.joinToString()}" }
+            destination.deleteRecursively()
+            check(staging.renameTo(destination)) { "Could not finish installing the ASR model." }
+            destination
+        } catch (e: Exception) {
+            staging.deleteRecursively()
+            throw e
+        }
     }
 
     suspend fun importSpeechModel(uri: Uri, language: String): File = withContext(Dispatchers.IO) {
