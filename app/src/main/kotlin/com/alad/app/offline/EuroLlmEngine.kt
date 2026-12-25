@@ -6,6 +6,7 @@ import java.io.Closeable
 internal class EuroLlmBridge {
     external fun load(nativeLibraryDir: String, modelPath: String, threadCount: Int): Long
     external fun translate(handle: Long, prompt: String, maxTokens: Int): String
+    external fun cancel(handle: Long)
     external fun close(handle: Long)
 
     companion object {
@@ -22,6 +23,11 @@ class EuroLlmEngine private constructor(
     fun translate(prompt: String): String {
         check(handle != 0L) { "EuroLLM is not loaded." }
         return bridge.translate(handle, prompt, 180).trim()
+    }
+
+    fun cancel() {
+        val current = handle
+        if (current != 0L) bridge.cancel(current)
     }
 
     @Synchronized
