@@ -184,19 +184,26 @@ private class SherpaOnnxRuntime {
             ?: call(recognizer, "createStream")
             ?: error("Unable to create sherpa-onnx online stream.")
 
+        private var segmentSamples = 0
+
         @Synchronized
         fun accept(pcm16: ByteArray): List<String> {
             if (pcm16.isEmpty()) return emptyList()
             call(stream, "acceptWaveform", pcm16ToFloat(pcm16), SAMPLE_RATE)
+            segmentSamples += pcm16.size / 2
             while ((call(recognizer, "isReady", stream) as? Boolean) == true) {
                 call(recognizer, "decode", stream)
             }
-            if ((call(recognizer, "isEndpoint", stream) as? Boolean) == true) {
-                // isEndpoint() is already the sherpa-onnx end-of-utterance signal.
-                // Do not append artificial silence: it delays subtitles and changes the
-                // captured audio stream after the endpoint has already been reached.
+
+            val endpointReached = (call(recognizer, "isEndpoint", stream) as? Boolean) == true
+            // Some games keep background music/effects running between dialogue lines,
+            // preventing the endpoint detector from firing. Bound the utterance length
+            // so recognized words are still emitted instead of waiting indefinitely.
+            val segmentLimitReached = segmentSamples >= SAMPLE_RATE * MAX_STREAMING_SEGMENT_SECONDS
+            if (endpointReached || segmentLimitReached) {
                 val text = resultText(call(recognizer, "getResult", stream)).trim()
                 call(recognizer, "reset", stream)
+                segmentSamples = 0
                 return if (text.isNotBlank()) listOf(text) else emptyList()
             }
             return emptyList()
@@ -347,6 +354,7 @@ private fun rms(samples: FloatArray): Float {
 }
 
 private const val SAMPLE_RATE = 16000
+private const val MAX_STREAMING_SEGMENT_SECONDS = 8
 private const val SPEECH_RMS_THRESHOLD = 0.004f
 private const val TRAILING_SILENCE_SECONDS = 0.65f
 private const val MAX_SEGMENT_SECONDS = 10
