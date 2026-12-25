@@ -22,7 +22,16 @@ class EuroLlmEngine private constructor(
     @Synchronized
     fun translate(prompt: String): String {
         check(handle != 0L) { "EuroLLM is not loaded." }
-        return bridge.translate(handle, prompt, 180).trim()
+        val result = bridge.translate(handle, prompt, 180).trim()
+        val errorPrefix = "[[VOXO_EUROLLM_ERROR:"
+        if (result.startsWith(errorPrefix) && result.endsWith("]]")) {
+            val detail = result.removePrefix(errorPrefix).removeSuffix("]]").trim()
+            throw IllegalStateException("EuroLLM inference failed: $detail")
+        }
+        check(result.isNotBlank()) {
+            "EuroLLM returned an empty translation. The GGUF model may be incompatible or its response was empty."
+        }
+        return result
     }
 
     fun cancel() {
