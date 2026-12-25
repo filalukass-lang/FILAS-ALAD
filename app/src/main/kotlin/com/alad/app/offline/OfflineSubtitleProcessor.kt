@@ -13,6 +13,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Offline subtitles only: PCM16 mono/16 kHz -> VoxNexus English ASR / Whisper Russian / Vosk fallback
@@ -32,18 +33,26 @@ class OfflineSubtitleProcessor(
 ) : Closeable {
     private val appContext = context.applicationContext
     private val store = OfflineModelStore(appContext)
-    private val queue = ArrayBlockingQueue<ByteArray>(40)
+    // 12 seconds of 100ms PCM frames: enough headroom for CPU-bound Whisper ASR.
+    private val queue = ArrayBlockingQueue<ByteArray>(120)
+    private val droppedAudioFrames = AtomicLong(0)
+    private val processedAudioFrames = AtomicLong(0)
     private val running = AtomicBoolean(false)
     // Bound pending translations so slow native inference cannot grow memory indefinitely.
     private val translatorExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(6),
+        ArrayBlockingQueue<Runnable>(12),
         { r -> Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true } },
         { task, executor ->
             if (!executor.isShutdown) {
-                executor.queue.poll()
-                Log.w(TAG, "Translation backlog full; dropped the oldest pending sentence")
-                executor.execute(task)
+                val dropped = executor.queue.poll()
+                if (dropped != null && executor.queue.offer(task)) {
+                    Log.w(TAG, "Translation backlog full; dropped the oldest pending sentence")
+                    onStatus("Offline: překladač nestíhá, přeskočil starší repliku a zpracovává novější.")
+                } else {
+                    Log.e(TAG, "Translation queue rejected a sentence")
+                    onStatus("Offline: fronta překladů je plná. Zkrať prodlevu nebo zvol rychlejší překladač.")
+                }
             }
         }
     )
@@ -144,23 +153,50 @@ class OfflineSubtitleProcessor(
     /** Non-blocking capture-thread entry point. Returns false if the bounded queue is saturated. */
     fun offer(pcm16: ByteArray): Boolean {
         if (!running.get() || pcm16.isEmpty()) return false
-        return queue.offer(pcm16.copyOf())
+        val accepted = queue.offer(pcm16.copyOf())
+        if (!accepted) {
+            val drops = droppedAudioFrames.incrementAndGet()
+            if (drops == 1L || drops % 20L == 0L) {
+                Log.w(TAG, "Offline audio queue full; dropped $drops PCM frames")
+                onStatus("Offline: rozpoznávání nestíhá zvuk (${queue.size} čekajících bloků, zahozeno $drops).")
+            }
+        }
+        return accepted
     }
 
     private fun processAudio() {
         try {
             while (running.get() || queue.isNotEmpty()) {
                 val frame = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                val frames = processedAudioFrames.incrementAndGet()
+                if (frames % 60L == 0L &&
+                    translatorExecutor.activeCount == 0 &&
+                    translatorExecutor.queue.isEmpty()
+                ) {
+                    onStatus(
+                        if (queue.isEmpty()) "Offline: poslouchám ${sourceLanguage.uppercase()} a čekám na další repliku…"
+                        else "Offline: rozpoznávám řeč (${queue.size} bloků čeká)…"
+                    )
+                }
+
                 val selectedAsr = speechEngine
                 if (selectedAsr != null) {
-                    selectedAsr.accept(frame).forEach { text ->
-                        if (text.isNotBlank()) translate(text)
+                    val recognized = selectedAsr.accept(frame)
+                    recognized.forEach { text ->
+                        val cleaned = text.trim()
+                        if (cleaned.isNotBlank()) {
+                            Log.i(TAG, "ASR recognized ${cleaned.length} characters: ${cleaned.take(100)}")
+                            translate(cleaned)
+                        }
                     }
                 } else {
                     val asr = recognizer ?: break
                     if (asr.acceptWaveForm(frame, frame.size)) {
                         val text = JSONObject(asr.result).optString("text").trim()
-                        if (text.isNotBlank()) translate(text)
+                        if (text.isNotBlank()) {
+                            Log.i(TAG, "Vosk ASR recognized ${text.length} characters")
+                            translate(text)
+                        }
                     }
                 }
             }
@@ -178,36 +214,63 @@ class OfflineSubtitleProcessor(
 
     private fun translate(text: String) {
         if (!running.get() || text.isBlank()) return
-        onStatus(
-            if (useEuroLlm) "Offline: EuroLLM překládá rozpoznanou větu do češtiny…"
-            else "Offline: anglická řeč rozpoznána, překládám do češtiny…"
-        )
-        Log.d(TAG, "ASR recognized " + text.length + " characters")
+        val language = if (useEuroLlm) "EuroLLM" else "VoxNexus"
+        onStatus("Offline: $language překládá rozpoznanou repliku do češtiny…")
+        Log.d(TAG, "Queueing $language translation for ${text.length} characters")
+
         translatorExecutor.execute {
+            val startedAt = System.nanoTime()
+            var lastPartial = ""
+            val publishPartial: (String) -> Unit = { rawPartial ->
+                val partial = contextManager.cleanOutput(rawPartial)
+                if (partial.isNotBlank() && partial != lastPartial && running.get()) {
+                    // Both native providers report cumulative snapshots. Ignore stale
+                    // shorter snapshots so the visible caption can only grow.
+                    if (lastPartial.isBlank() || partial.startsWith(lastPartial, ignoreCase = true)) {
+                        lastPartial = partial
+                        onPartialSubtitle(partial)
+                        onStatus("Offline: $language průběžně vytváří české titulky…")
+                    }
+                }
+            }
+
             try {
                 val translated = if (useEuroLlm) {
                     val prompt = contextManager.buildEuroLlmPrompt(text, sourceLanguage)
                     contextManager.cleanOutput(
-                        translateWithEuroLlm(prompt) { partial ->
-                            if (running.get()) onPartialSubtitle(partial)
-                        }
+                        translateWithEuroLlm(prompt, onPartial = publishPartial)
                     )
                 } else {
-                    val raw = engine?.translate(text, engineSourceLanguage, engineTargetLanguage)?.text.orEmpty()
-                    contextManager.cleanOutput(raw)
+                    val activeEngine = engine ?: error("VoxNexus MT is not loaded.")
+                    val result = activeEngine.translate(
+                        text,
+                        engineSourceLanguage,
+                        engineTargetLanguage,
+                        PartialListener { partial ->
+                            publishPartial(partial)
+                            true
+                        }
+                    )
+                    contextManager.cleanOutput(result.text).ifBlank { lastPartial }
                 }
-                if (translated.isNotBlank() && running.get()) {
-                    contextManager.remember(text, translated)
-                    Log.d(TAG, "Offline translation produced " + translated.length + " characters")
-                    onSubtitle(translated)
-                    onStatus("Offline titulky aktivní")
-                } else if (running.get()) {
-                    Log.w(TAG, "Offline translation returned empty text for recognized speech")
-                    onStatus("Offline: řeč rozpoznána, ale překladač nevrátil text. Zkontroluj EuroLLM model.")
+
+                val finalText = translated.ifBlank { lastPartial }
+                check(finalText.isNotBlank()) {
+                    "$language nevrátil žádný český text. Zkontroluj zvolený GGUF model a jeho jazykovou podporu."
+                }
+                if (running.get()) {
+                    contextManager.remember(text, finalText)
+                    val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
+                    Log.i(TAG, "$language translated ${text.length} source characters into ${finalText.length} Czech characters in ${elapsedMs}ms")
+                    onSubtitle(finalText)
+                    onStatus("Offline: český titulek hotov (${elapsedMs} ms). Poslouchám další repliku…")
                 }
             } catch (e: Throwable) {
                 if (running.get()) {
-                    Log.e(TAG, "Offline translation failed", e)
+                    Log.e(TAG, "$language translation failed", e)
+                    if (lastPartial.isNotBlank()) {
+                        onSubtitle(lastPartial)
+                    }
                     onError(e)
                 }
             }
