@@ -11,7 +11,7 @@ class TranslationContextManagerTest {
 
         val prompt = manager.buildEuroLlmPrompt("I've got a surprise for you.", "en")
 
-        assertTrue(prompt.contains("<|im_start|>system\\n<|im_end|>"))
+        assertTrue(prompt.contains("<|im_start|>system\n<|im_end|>"))
         assertTrue(prompt.contains("<|im_start|>user"))
         assertTrue(prompt.contains("Translate the following English source text to Czech."))
         assertTrue(prompt.contains("English: I've got a surprise for you."))
