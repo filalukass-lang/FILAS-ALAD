@@ -79,7 +79,8 @@ class AudioDubbingForegroundService : Service() {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     val serviceType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                     } else {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                     }
@@ -166,17 +167,6 @@ class AudioDubbingForegroundService : Service() {
                 // Offline subtitles are an exclusive backend: no Gemini socket, audio player or
                 // generated dubbing is started. The existing online path below remains unchanged.
                 if (offlineEnabled) {
-                    // Upgrade the foreground-service type only for offline mode,
-                    // where a microphone fallback may be needed. Online Gemini
-                    // playback capture retains its previous service types.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        val offlineServiceType =
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
-                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK or
-                                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-                        startForeground(NOTIFICATION_ID, createNotification(), offlineServiceType)
-                    }
-
                     val processor = OfflineSubtitleProcessor(
                         context = applicationContext,
                         sourceLanguage = sourceLang,
