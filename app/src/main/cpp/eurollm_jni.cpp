@@ -31,6 +31,8 @@ bool should_abort_inference(void* user_data) {
     return engine->cancelled.load(std::memory_order_relaxed);
 }
 
+jstring to_java(JNIEnv* env, const std::string& value);
+
 bool set_batch(llama_batch_ext* batch, const llama_token* tokens, int32_t count, llama_pos start_position = 0) {
     if (!batch || !tokens || count <= 0) return false;
     llama_batch_ext_clear(batch);
