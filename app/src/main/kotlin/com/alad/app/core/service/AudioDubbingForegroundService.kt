@@ -181,14 +181,16 @@ class AudioDubbingForegroundService : Service() {
                         processor.start()
                     } catch (e: Throwable) {
                         processor.close()
-                        DubbingSessionRepository.setConnectionStatus("Offline setup failed: ${e.message}")
+                        // setDubbingRunning(false) resets the status to Disconnected,
+                        // so set the diagnostic AFTER clearing the session state.
                         DubbingSessionRepository.setDubbingRunning(false)
+                        DubbingSessionRepository.setConnectionStatus("Offline setup failed: ${e.message}")
                         Log.e(TAG, "Offline model initialization failed", e)
                         return@launch
                     }
                     offlineSubtitleProcessor = processor
                     audioCaptureManager = AudioCaptureManager()
-                    mediaProjection?.let { projection ->
+                    val captureStarted = mediaProjection?.let { projection ->
                         audioCaptureManager?.startCapture(projection, applicationInfo.uid) { pcmData ->
                             if (!processor.offer(pcmData)) {
                                 Log.w(TAG, "Offline processing queue is full; one audio frame was dropped")
@@ -197,9 +199,25 @@ class AudioDubbingForegroundService : Service() {
                             DubbingSessionRepository.setAudioAmplitude(
                                 AudioUtils.processPcmAmplitude(pcmData, currentAmp)
                             )
-                        }
+                        } ?: false
+                    } ?: false
+
+                    if (!captureStarted) {
+                        processor.close()
+                        offlineSubtitleProcessor = null
+                        audioCaptureManager?.stopCapture()
+                        audioCaptureManager = null
+                        DubbingSessionRepository.setDubbingRunning(false)
+                        DubbingSessionRepository.setConnectionStatus(
+                            "Offline audio capture could not start. Check screen-capture permission and Android audio-capture support."
+                        )
+                        Log.e(TAG, "Offline AudioRecord failed to initialize; no audio can reach ASR")
+                        return@launch
                     }
-                    DubbingSessionRepository.setConnectionStatus("Offline subtitles active")
+
+                    DubbingSessionRepository.setConnectionStatus(
+                        "Offline subtitles active — offline voice dubbing is not included in this mode yet"
+                    )
                     return@launch
                 }
 
