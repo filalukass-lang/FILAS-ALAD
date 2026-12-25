@@ -12,6 +12,9 @@
 namespace {
 constexpr const char* TAG = "VOXO-EuroLLM";
 std::once_flag g_backend_once;
+jclass g_string_class = nullptr;
+jmethodID g_string_ctor = nullptr;
+jstring g_utf8_encoding = nullptr;
 
 struct Engine {
     llama_model* model = nullptr;
@@ -50,8 +53,48 @@ jstring error_to_java(JNIEnv* env, const std::string& code) {
     return to_java(env, "[[VOXO_EUROLLM_ERROR:" + code + "]]");
 }
 
+size_t valid_utf8_prefix_size(const std::string& value) {
+    size_t i = 0;
+    while (i < value.size()) {
+        const unsigned char c = static_cast<unsigned char>(value[i]);
+        size_t width = 0;
+        if (c <= 0x7F) width = 1;
+        else if (c >= 0xC2 && c <= 0xDF) width = 2;
+        else if (c >= 0xE0 && c <= 0xEF) width = 3;
+        else if (c >= 0xF0 && c <= 0xF4) width = 4;
+        else return i;
+
+        if (i + width > value.size()) return i;
+        for (size_t j = 1; j < width; ++j) {
+            const unsigned char next = static_cast<unsigned char>(value[i + j]);
+            if ((next & 0xC0) != 0x80) return i;
+        }
+        if (width == 3) {
+            const unsigned char second = static_cast<unsigned char>(value[i + 1]);
+            if ((c == 0xE0 && second < 0xA0) || (c == 0xED && second >= 0xA0)) return i;
+        } else if (width == 4) {
+            const unsigned char second = static_cast<unsigned char>(value[i + 1]);
+            if ((c == 0xF0 && second < 0x90) || (c == 0xF4 && second >= 0x90)) return i;
+        }
+        i += width;
+    }
+    return i;
+}
+
 jstring to_java(JNIEnv* env, const std::string& value) {
-    return env->NewStringUTF(value.c_str());
+    if (!g_string_class || !g_string_ctor || !g_utf8_encoding) return nullptr;
+    const size_t valid_size = valid_utf8_prefix_size(value);
+    jbyteArray bytes = env->NewByteArray(static_cast<jsize>(valid_size));
+    if (!bytes) return nullptr;
+    if (valid_size > 0) {
+        env->SetByteArrayRegion(
+            bytes, 0, static_cast<jsize>(valid_size),
+            reinterpret_cast<const jbyte*>(value.data())
+        );
+    }
+    auto result = static_cast<jstring>(env->NewObject(g_string_class, g_string_ctor, bytes, g_utf8_encoding));
+    env->DeleteLocalRef(bytes);
+    return result;
 }
 }
 
@@ -79,6 +122,9 @@ Java_com_alad_app_offline_EuroLlmBridge_load(
         auto engine = std::make_unique<Engine>();
         llama_model_params model_params = llama_model_default_params();
         model_params.n_gpu_layers = 0;
+        model_params.load_mode = LLAMA_LOAD_MODE_MMAP;
+        // Avoid allocating extra repacked CPU weight buffers on a memory-constrained phone.
+        model_params.use_extra_bufts = false;
         engine->model = llama_model_load_from_file(path.c_str(), model_params);
         if (!engine->model) {
             __android_log_print(ANDROID_LOG_ERROR, TAG, "Cannot load EuroLLM model: %s", path.c_str());
@@ -86,10 +132,13 @@ Java_com_alad_app_offline_EuroLlmBridge_load(
         }
 
         llama_context_params context_params = llama_context_default_params();
-        context_params.n_ctx = 2048;
-        context_params.n_batch = 1536;
-        context_params.n_ubatch = 256;
-        context_params.n_threads = std::max(2, std::min(4, (int) thread_count));
+        // Subtitle requests are short. A 1024-token context and smaller batches
+        // dramatically reduce transient native memory while leaving ample room for
+        // the compact translation prompt and a complete spoken line.
+        context_params.n_ctx = 1024;
+        context_params.n_batch = 512;
+        context_params.n_ubatch = 128;
+        context_params.n_threads = std::max(2, std::min(3, (int) thread_count));
         context_params.n_threads_batch = context_params.n_threads;
         engine->context = llama_init_from_model(engine->model, context_params);
         if (!engine->context) {
@@ -140,12 +189,16 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
     // occupy the cache and later requests can fail with "no KV slot" or condition
     // generation on unrelated prior tokens.
     llama_memory_clear(llama_get_memory(engine->context), true);
+    llama_synchronize(engine->context);
 
     const int32_t needed = -llama_tokenize(
         engine->vocab, input.c_str(), (int32_t) input.size(), nullptr, 0, true, true);
-    if (needed <= 0 || needed > 1400) {
+    // n_batch is 512 and n_ctx is 1024. Reject oversized ASR chunks cleanly
+    // rather than letting llama.cpp overrun its configured logical batch.
+    if (needed <= 0 || needed > 448) {
         __android_log_print(ANDROID_LOG_WARN, TAG, "Prompt token count rejected: %d", needed);
-        return error_to_java(env, "tokenized prompt length is invalid: " + std::to_string(needed));
+        return error_to_java(env, "translation prompt is too long for the mobile context (" +
+            std::to_string(needed) + " tokens; maximum 448)");
     }
 
     std::vector<llama_token> prompt_tokens((size_t) needed);
@@ -207,8 +260,9 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
         // render a growing subtitle while the native decoder completes the sentence.
         const bool reached_word_boundary =
             piece_size > 0 && std::string(piece, (size_t) piece_size).find_first_of(" \t\r\n.,!?;:") != std::string::npos;
-        if (emit_partial && reached_word_boundary && output.size() > last_partial_size) {
-            jstring partial_text = to_java(env, output);
+        const size_t valid_output_size = valid_utf8_prefix_size(output);
+        if (emit_partial && reached_word_boundary && valid_output_size > last_partial_size) {
+            jstring partial_text = to_java(env, output.substr(0, valid_output_size));
             if (partial_text) {
                 env->CallVoidMethod(partial_sink, emit_partial, partial_text);
                 env->DeleteLocalRef(partial_text);
@@ -236,12 +290,16 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
         __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", code.c_str());
         return error_to_java(env, code);
     }
-    if (output.empty()) {
-        const std::string code = "model emitted EOS before any text (first token=" +
-            std::to_string(first_sampled_token) + "). Check that the selected file is EuroLLM-1.7B-Instruct Q4_K_M.";
+    const size_t final_valid_size = valid_utf8_prefix_size(output);
+    if (final_valid_size == 0) {
+        const std::string code = output.empty()
+            ? "model emitted EOS before any text (first token=" + std::to_string(first_sampled_token) +
+                "). Check that the selected file is EuroLLM-1.7B-Instruct Q4_K_M."
+            : "model output did not contain a complete UTF-8 character";
         __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", code.c_str());
         return error_to_java(env, code);
     }
+    output.resize(final_valid_size);
     return to_java(env, output);
 }
 
