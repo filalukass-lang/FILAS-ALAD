@@ -367,8 +367,8 @@ private fun rms(samples: FloatArray): Float {
 }
 
 private const val SAMPLE_RATE = 16000
-private const val MAX_STREAMING_SEGMENT_SECONDS = 5
+private const val MAX_STREAMING_SEGMENT_SECONDS = 4
 private const val SPEECH_RMS_THRESHOLD = 0.004f
-private const val TRAILING_SILENCE_SECONDS = 0.65f
-private const val MAX_SEGMENT_SECONDS = 7
+private const val TRAILING_SILENCE_SECONDS = 0.45f
+private const val MAX_SEGMENT_SECONDS = 6
 private const val PRE_ROLL_CHUNKS = 2
