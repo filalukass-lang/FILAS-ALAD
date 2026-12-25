@@ -196,11 +196,17 @@ private class SherpaOnnxRuntime {
             }
 
             val endpointReached = (call(recognizer, "isEndpoint", stream) as? Boolean) == true
-            // Some games keep background music/effects running between dialogue lines,
-            // preventing the endpoint detector from firing. Bound the utterance length
-            // so recognized words are still emitted instead of waiting indefinitely.
+            // Some games keep music/effects running, so the endpoint detector may never fire.
+            // At the safety boundary explicitly finish the current stream before reading its
+            // result; otherwise the final frames can remain inside the online decoder cache.
             val segmentLimitReached = segmentSamples >= SAMPLE_RATE * MAX_STREAMING_SEGMENT_SECONDS
             if (endpointReached || segmentLimitReached) {
+                if (segmentLimitReached && !endpointReached) {
+                    callOptional(stream, listOf("inputFinished"))
+                    while ((call(recognizer, "isReady", stream) as? Boolean) == true) {
+                        call(recognizer, "decode", stream)
+                    }
+                }
                 val text = resultText(call(recognizer, "getResult", stream)).trim()
                 call(recognizer, "reset", stream)
                 segmentSamples = 0
@@ -299,11 +305,16 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
         val safetyLimit = pendingSamples >= SAMPLE_RATE * MAX_SEGMENT_SECONDS
         if (!silenceDone && !safetyLimit) return emptyList()
 
-        val result = decodePending()
-        pendingChunks.clear()
-        pendingSamples = 0
-        silenceSamples = 0
-        preRoll.clear()
+        val result = try {
+            decodePending()
+        } finally {
+            // Always reset the segment after a decode attempt. A single native ASR
+            // failure must not poison every subsequent utterance with stale audio.
+            pendingChunks.clear()
+            pendingSamples = 0
+            silenceSamples = 0
+            preRoll.clear()
+        }
         return if (result.isNotBlank()) listOf(result) else emptyList()
     }
 
@@ -315,9 +326,11 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
             chunk.copyInto(joined, destinationOffset = offset)
             offset += chunk.size
         }
-        return runCatching { engine.decode(joined) }
-            .onFailure { Log.e(TAG, "Whisper Base inference failed", it) }
-            .getOrDefault("")
+        val decoded = engine.decode(joined).trim()
+        if (decoded.isBlank()) {
+            Log.w(TAG, "Whisper Base completed an audio segment without recognized words")
+        }
+        return decoded
     }
 
     override fun close() {
