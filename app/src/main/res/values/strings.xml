@@ -131,4 +131,5 @@
     <string name="offline_asr_imported">Offline speech model imported.</string>
     <string name="offline_asr_import_failed">Speech model import failed: %1$s</string>
 
+    <string name="offline_model_status_loading">Checking installed offline models…</string>
 </resources>
