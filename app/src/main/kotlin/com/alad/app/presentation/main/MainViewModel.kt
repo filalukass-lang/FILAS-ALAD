@@ -36,6 +36,9 @@ class MainViewModel(private val repository: UserPreferencesRepository) : ViewMod
     val sourceLang: StateFlow<String> = repository.sourceLangFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "en")
 
+    val offlineSubtitlesEnabled: StateFlow<Boolean> = repository.offlineSubtitlesEnabledFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val targetLang: StateFlow<String> = repository.targetLangFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "cs")
 
@@ -164,6 +167,13 @@ class MainViewModel(private val repository: UserPreferencesRepository) : ViewMod
             } catch (e: Exception) {
                 Log.e("MainViewModel", "Failed to update voice persona", e)
             }
+        }
+    }
+
+    fun setOfflineSubtitlesEnabled(enabled: Boolean) {
+        viewModelScope.launch(exceptionHandler) {
+            try { repository.updateOfflineSubtitlesEnabled(enabled) }
+            catch (e: Exception) { Log.e("MainViewModel", "Failed to update offline subtitle mode", e) }
         }
     }
 
