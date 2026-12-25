@@ -302,7 +302,7 @@ Java_com_alad_app_offline_NativeBridge_languages(JNIEnv * env, jclass, jlong han
         return nullptr;
     }
     for (int32_t i = 0; i < n; i++) {
-        jstring code = env->NewStringUTF(voxnexus_mt_language_code(as_ctx(handle), i));
+        jstring code = env->NewStringUTF(voxnexus_mt_language_model_code(as_ctx(handle), i));
         if (!code) {
             return nullptr;
         }
