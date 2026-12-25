@@ -27,28 +27,14 @@ class TranslationContextManager(private val enabled: Boolean) {
             "ru" -> "Russian"
             else -> error("Unsupported EuroLLM source language: $sourceLanguage")
         }
-        // Keep only a tiny, recent context window. Long prompts are expensive on
-        // mobile CPU and do not help a single subtitle enough to justify the delay.
-        val context = if (enabled && history.isNotEmpty()) {
-            history.toList().takeLast(MAX_TURNS).joinToString("\n") {
-                "Previous: ${it.source.take(MAX_CONTEXT_CHARS)}\nCzech: ${it.czech.take(MAX_CONTEXT_CHARS)}"
-            } + "\n"
-        } else {
-            ""
-        }
 
-        // Mirrors the compact translation pattern from the official EuroLLM
-        // model card: ChatML system turn, one translation instruction, source
-        // label, target label, and an open assistant turn.
+        // Match the exact ChatML translation pattern published in the official
+        // EuroLLM-1.7B-Instruct model card. Keep subtitle prompts short and avoid
+        // extra persona/context instructions that can derail this MT fine-tune.
         return buildString {
             append("<|im_start|>system\n<|im_end|>\n")
             append("<|im_start|>user\n")
-            append("Translate the following ").append(languageName)
-            append(" source text to Czech. Use natural spoken Czech and preserve tone, slang and humor. Return only the translation.\n")
-            if (context.isNotEmpty()) {
-                append("Dialogue context (for reference only):\n")
-                append(context)
-            }
+            append("Translate the following ").append(languageName).append(" source text to Czech:\n")
             append(languageName).append(": ").append(source.trim().take(MAX_SOURCE_CHARS)).append("\n")
             append("Czech: <|im_end|>\n")
             append("<|im_start|>assistant\n")
@@ -67,8 +53,6 @@ class TranslationContextManager(private val enabled: Boolean) {
     fun clear() = history.clear()
 
     companion object {
-        private const val MAX_TURNS = 2
-        private const val MAX_CONTEXT_CHARS = 140
-        private const val MAX_SOURCE_CHARS = 500
+        private const val MAX_SOURCE_CHARS = 420
     }
 }
