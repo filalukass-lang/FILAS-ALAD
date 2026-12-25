@@ -30,9 +30,9 @@ class TranslationContextManager(private val enabled: Boolean) {
         // Keep only a tiny, recent context window. Long prompts are expensive on
         // mobile CPU and do not help a single subtitle enough to justify the delay.
         val context = if (enabled && history.isNotEmpty()) {
-            history.takeLast(MAX_TURNS).joinToString("\\n") {
-                "Previous: ${it.source.take(MAX_CONTEXT_CHARS)}\\nCzech: ${it.czech.take(MAX_CONTEXT_CHARS)}"
-            } + "\\n"
+            history.takeLast(MAX_TURNS).joinToString("\n") {
+                "Previous: ${it.source.take(MAX_CONTEXT_CHARS)}\nCzech: ${it.czech.take(MAX_CONTEXT_CHARS)}"
+            } + "\n"
         } else {
             ""
         }
@@ -41,17 +41,17 @@ class TranslationContextManager(private val enabled: Boolean) {
         // model card: ChatML system turn, one translation instruction, source
         // label, target label, and an open assistant turn.
         return buildString {
-            append("<|im_start|>system\\n<|im_end|>\\n")
-            append("<|im_start|>user\\n")
+            append("<|im_start|>system\n<|im_end|>\n")
+            append("<|im_start|>user\n")
             append("Translate the following ").append(languageName)
-            append(" source text to Czech. Use natural spoken Czech and preserve tone, slang and humor. Return only the translation.\\n")
+            append(" source text to Czech. Use natural spoken Czech and preserve tone, slang and humor. Return only the translation.\n")
             if (context.isNotEmpty()) {
-                append("Dialogue context (for reference only):\\n")
+                append("Dialogue context (for reference only):\n")
                 append(context)
             }
-            append(languageName).append(": ").append(source.trim().take(MAX_SOURCE_CHARS)).append("\\n")
-            append("Czech: <|im_end|>\\n")
-            append("<|im_start|>assistant\\n")
+            append(languageName).append(": ").append(source.trim().take(MAX_SOURCE_CHARS)).append("\n")
+            append("Czech: <|im_end|>\n")
+            append("<|im_start|>assistant\n")
         }
     }
 
