@@ -118,16 +118,11 @@
 
     <string name="offline_translation_engine">Offline translation engine</string>
     <string name="offline_engine_voxnexus">VoxNexus · fast</string>
-    <string name="offline_engine_eurollm">EuroLLM · experimental</string>
-    <string name="offline_context_title">Dialogue context and localization</string>
-    <string name="offline_context_description">Use recent lines to preserve slang, idioms, humor and speaker style (best with EuroLLM).</string>
-    <string name="offline_import_eurollm">Import EuroLLM-1.7B-Instruct Q4_K_M GGUF</string>
     <string name="offline_import_voxnexus_asr">Import VoxNexus English ASR (select 4 files)</string>
     <string name="offline_import_whisper_ru">Import Whisper Base Russian (select 3 files)</string>
     <string name="offline_legacy_models">Compatibility / legacy ASR models</string>
     <string name="offline_import_legacy_vosk_en">Import legacy Vosk English ZIP</string>
     <string name="offline_import_legacy_vosk_ru">Import legacy Vosk Russian ZIP</string>
-    <string name="offline_eurollm_imported">EuroLLM model imported.</string>
     <string name="offline_asr_imported">Offline speech model imported.</string>
     <string name="offline_asr_import_failed">Speech model import failed: %1$s</string>
 
