@@ -85,10 +85,10 @@ class AudioCaptureManager {
         mediaProjection: MediaProjection,
         appUid: Int,
         onAudioData: (ByteArray) -> Unit
-    ) {
-        if (isRecording) return
+    ): Boolean {
+        if (isRecording) return true
 
-        val initialRecorder = createRecorder(mediaProjection, appUid) ?: return
+        val initialRecorder = createRecorder(mediaProjection, appUid) ?: return false
         audioRecord = initialRecorder
         isRecording = true
         Log.d(TAG, "AudioPlaybackCapture started successfully. Recording state: ${initialRecorder.recordingState}")
@@ -183,6 +183,7 @@ class AudioCaptureManager {
 
         captureThread = worker
         worker.start()
+        return true
     }
 
     private fun recoveryDelay(attempt: Int): Long {
