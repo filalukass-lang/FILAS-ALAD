@@ -98,6 +98,29 @@ jstring to_java(JNIEnv* env, const std::string& value) {
 }
 }
 
+extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
+    JNIEnv* env = nullptr;
+    if (vm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK || !env) {
+        return JNI_ERR;
+    }
+
+    jclass local_string_class = env->FindClass("java/lang/String");
+    if (!local_string_class) return JNI_ERR;
+    g_string_class = static_cast<jclass>(env->NewGlobalRef(local_string_class));
+    env->DeleteLocalRef(local_string_class);
+    if (!g_string_class) return JNI_ERR;
+
+    g_string_ctor = env->GetMethodID(g_string_class, "<init>", "([BLjava/lang/String;)V");
+    jstring local_encoding = env->NewStringUTF("UTF-8");
+    if (!g_string_ctor || !local_encoding) return JNI_ERR;
+    g_utf8_encoding = static_cast<jstring>(env->NewGlobalRef(local_encoding));
+    env->DeleteLocalRef(local_encoding);
+    if (!g_utf8_encoding) return JNI_ERR;
+
+    __android_log_write(ANDROID_LOG_INFO, TAG, "EuroLLM JNI initialized with strict UTF-8 conversion");
+    return JNI_VERSION_1_6;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_alad_app_offline_EuroLlmBridge_load(
         JNIEnv* env, jobject, jstring library_dir, jstring model_path, jint thread_count) {
