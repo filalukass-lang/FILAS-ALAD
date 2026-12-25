@@ -1,153 +1,265 @@
 package com.alad.app.offline
 
+import android.content.res.AssetManager
 import android.util.Log
-import com.k2fsa.sherpa.onnx.EndpointConfig
-import com.k2fsa.sherpa.onnx.EndpointRule
-import com.k2fsa.sherpa.onnx.FeatureConfig
-import com.k2fsa.sherpa.onnx.OfflineModelConfig
-import com.k2fsa.sherpa.onnx.OfflineRecognizer
-import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OfflineStream
-import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineStream
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.Closeable
 import java.io.File
+import java.lang.reflect.Constructor
+import java.lang.reflect.Modifier
 import java.util.ArrayDeque
 import kotlin.math.sqrt
 
 /**
  * Speech recognizers share the app's PCM16 mono 16 kHz capture format.
- * English uses VoxNexus' streaming Zipformer2 transducer via sherpa-onnx.
- * Russian uses the multilingual Whisper Base INT8 ONNX export via sherpa-onnx.
  *
- * The 2.0.4 Android artifact exposes Java Builder APIs (not the Kotlin data
- * class constructors), so every configuration is built through its Builder.
+ * The sherpa-onnx Android Maven artifact has shipped more than one public
+ * configuration surface (Java setters, Java builders and Kotlin wrappers).
+ * This adapter binds to the API actually present in the resolved Android AAR.
  */
 internal interface OfflineAsrEngine : Closeable {
     fun accept(pcm16: ByteArray): List<String>
 }
 
-internal class VoxNexusEnglishAsr(modelDir: File) : OfflineAsrEngine {
-    private val featureConfig = FeatureConfig.builder()
-        .setSampleRate(SAMPLE_RATE)
-        .setFeatureDim(FEATURE_DIM)
-        .setDither(0.0f)
-        .build()
+private class SherpaOnnxRuntime(private val assetManager: AssetManager) {
+    companion object { private const val PACKAGE = "com.k2fsa.sherpa.onnx" }
 
-    private val transducerConfig = OnlineTransducerModelConfig.builder()
-        .setEncoder(File(modelDir, "encoder.onnx").absolutePath)
-        .setDecoder(File(modelDir, "decoder.onnx").absolutePath)
-        .setJoiner(File(modelDir, "joiner.onnx").absolutePath)
-        .build()
+    private fun type(name: String): Class<*> = Class.forName("$PACKAGE.$name")
 
-    private val modelConfig = OnlineModelConfig.builder()
-        .setTransducer(transducerConfig)
-        .setTokens(File(modelDir, "tokens.txt").absolutePath)
-        .setNumThreads(2)
-        .setProvider("cpu")
-        .setModelType("zipformer2")
-        .build()
-
-    private val endpointConfig = EndpointConfig.builder()
-        .setRule1(
-            EndpointRule.builder()
-                .setMustContainNonSilence(false)
-                .setMinTrailingSilence(1.0f)
-                .setMinUtteranceLength(0.0f)
-                .build()
-        )
-        .setRule2(
-            EndpointRule.builder()
-                .setMustContainNonSilence(true)
-                .setMinTrailingSilence(0.65f)
-                .setMinUtteranceLength(0.0f)
-                .build()
-        )
-        .setRule3(
-            EndpointRule.builder()
-                .setMustContainNonSilence(false)
-                .setMinTrailingSilence(0.0f)
-                .setMinUtteranceLength(12.0f)
-                .build()
-        )
-        .build()
-
-    private val recognizer = OnlineRecognizer(
-        OnlineRecognizerConfig.builder()
-            .setFeatureConfig(featureConfig)
-            .setOnlineModelConfig(modelConfig)
-            .setEndpointConfig(endpointConfig)
-            .setEnableEndpoint(true)
-            .setDecodingMethod("modified_beam_search")
-            .setMaxActivePaths(4)
-            .build()
-    )
-    private val stream: OnlineStream = recognizer.createStream()
-
-    @Synchronized
-    override fun accept(pcm16: ByteArray): List<String> {
-        if (pcm16.isEmpty()) return emptyList()
-        val samples = pcm16ToFloat(pcm16)
-        stream.acceptWaveform(samples, SAMPLE_RATE)
-        while (recognizer.isReady(stream)) recognizer.decode(stream)
-
-        if (recognizer.isEndpoint(stream)) {
-            // Match the sherpa-onnx Android reference demo's endpoint tail flush.
-            // This lets the streaming transducer finish its last wordpieces before
-            // we read and reset the stream, without adding the full 1.5 s EOF pad
-            // on every live utterance.
-            stream.acceptWaveform(FloatArray(SAMPLE_RATE * 8 / 10), SAMPLE_RATE)
-            while (recognizer.isReady(stream)) recognizer.decode(stream)
-            val text = recognizer.getResult(stream).text.trim()
-            recognizer.reset(stream)
-            return if (text.isNotBlank()) listOf(text) else emptyList()
+    private fun compatible(parameter: Class<*>, value: Any): Boolean {
+        if (parameter.isAssignableFrom(value.javaClass)) return true
+        return when (parameter) {
+            java.lang.Integer.TYPE -> value is Int
+            java.lang.Float.TYPE -> value is Float
+            java.lang.Double.TYPE -> value is Double
+            java.lang.Long.TYPE -> value is Long
+            java.lang.Boolean.TYPE -> value is Boolean
+            else -> false
         }
-        return emptyList()
     }
 
-    override fun close() {
-        try { stream.release() } catch (_: Exception) {}
-        try { recognizer.release() } catch (_: Exception) {}
+    private fun setterNames(property: String): List<String> {
+        val cap = property.replaceFirstChar { it.uppercase() }
+        return if (property == "modelConfig") {
+            listOf("setModelConfig", "setOnlineModelConfig", "setOfflineModelConfig")
+        } else {
+            listOf("set$cap")
+        }
+    }
+
+    private fun applyProperties(target: Any, properties: Map<String, Any>) {
+        for ((property, value) in properties) {
+            val method = target.javaClass.methods.firstOrNull { candidate ->
+                candidate.name in setterNames(property) &&
+                    candidate.parameterCount == 1 &&
+                    compatible(candidate.parameterTypes[0], value)
+            }
+            if (method != null) {
+                method.invoke(target, value)
+                continue
+            }
+            val field = runCatching {
+                target.javaClass.getDeclaredField(property).apply { isAccessible = true }
+            }.getOrNull()
+            if (field != null && !Modifier.isFinal(field.modifiers) && compatible(field.type, value)) {
+                field.set(target, value)
+                continue
+            }
+            throw IllegalStateException(
+                "sherpa-onnx ${target.javaClass.simpleName} has no compatible setter for '$property'."
+            )
+        }
+    }
+
+    private fun config(name: String, properties: Map<String, Any>): Any {
+        val clazz = type(name)
+        val builder = clazz.methods.firstOrNull {
+            it.name == "builder" && Modifier.isStatic(it.modifiers) && it.parameterCount == 0
+        }?.let { it.invoke(null) }
+
+        if (builder != null) {
+            applyProperties(builder, properties)
+            val build = builder.javaClass.methods.firstOrNull {
+                it.name == "build" && it.parameterCount == 0
+            } ?: error("sherpa-onnx $name builder does not expose build().")
+            return build.invoke(builder)
+        }
+
+        val constructor = clazz.declaredConstructors.firstOrNull { it.parameterCount == 0 }
+            ?: throw IllegalStateException(
+                "Unsupported sherpa-onnx Android API for $name: no builder() or no-argument constructor."
+            )
+        constructor.isAccessible = true
+        val instance = constructor.newInstance()
+        applyProperties(instance, properties)
+        return instance
+    }
+
+    private fun createRecognizer(name: String, config: Any): Any {
+        val clazz = type(name)
+        val constructors: Array<Constructor<*>> = clazz.declaredConstructors
+        val oneArg = constructors.firstOrNull {
+            it.parameterCount == 1 && it.parameterTypes[0].isAssignableFrom(config.javaClass)
+        }
+        if (oneArg != null) {
+            oneArg.isAccessible = true
+            return oneArg.newInstance(config)
+        }
+        val twoArgs = constructors.firstOrNull {
+            it.parameterCount == 2 &&
+                it.parameterTypes[0].isAssignableFrom(assetManager.javaClass) &&
+                it.parameterTypes[1].isAssignableFrom(config.javaClass)
+        }
+        if (twoArgs != null) {
+            twoArgs.isAccessible = true
+            return twoArgs.newInstance(assetManager, config)
+        }
+        throw IllegalStateException(
+            "Unsupported sherpa-onnx Android API for $name: no compatible constructor for ${config.javaClass.simpleName}."
+        )
+    }
+
+    private fun call(target: Any, name: String, vararg args: Any): Any? {
+        val method = target.javaClass.methods.firstOrNull { candidate ->
+            candidate.name == name &&
+                candidate.parameterCount == args.size &&
+                candidate.parameterTypes.indices.all { compatible(candidate.parameterTypes[it], args[it]) }
+        } ?: throw IllegalStateException(
+            "sherpa-onnx method ${target.javaClass.simpleName}.$name is unavailable."
+        )
+        return method.invoke(target, *args)
+    }
+
+    private fun callOptional(target: Any, names: List<String>, vararg args: Any): Any? {
+        val method = target.javaClass.methods.firstOrNull { candidate ->
+            candidate.name in names &&
+                candidate.parameterCount == args.size &&
+                candidate.parameterTypes.indices.all { compatible(candidate.parameterTypes[it], args[it]) }
+        } ?: return null
+        return method.invoke(target, *args)
+    }
+
+    private fun resultText(result: Any?): String {
+        if (result == null) return ""
+        val method = result.javaClass.methods.firstOrNull {
+            it.name in listOf("getText", "text") && it.parameterCount == 0
+        }
+        if (method != null) return (method.invoke(result) as? String).orEmpty()
+        val field = runCatching {
+            result.javaClass.getDeclaredField("text").apply { isAccessible = true }
+        }.getOrNull()
+        return (field?.get(result) as? String).orEmpty()
+    }
+
+    inner class StreamingEnglish(modelDir: File) : Closeable {
+        private val transducer = config(
+            "OnlineTransducerModelConfig",
+            mapOf(
+                "encoder" to File(modelDir, "encoder.onnx").absolutePath,
+                "decoder" to File(modelDir, "decoder.onnx").absolutePath,
+                "joiner" to File(modelDir, "joiner.onnx").absolutePath
+            )
+        )
+        private val model = config(
+            "OnlineModelConfig",
+            mapOf(
+                "transducer" to transducer,
+                "tokens" to File(modelDir, "tokens.txt").absolutePath,
+                "numThreads" to 2,
+                "provider" to "cpu",
+                "modelType" to "zipformer2"
+            )
+        )
+        private val recognizerConfig = config(
+            "OnlineRecognizerConfig",
+            mapOf(
+                "modelConfig" to model,
+                "decodingMethod" to "modified_beam_search",
+                "maxActivePaths" to 4
+            )
+        )
+        private val recognizer = createRecognizer("OnlineRecognizer", recognizerConfig)
+        private val stream = callOptional(recognizer, listOf("createStream"), "")
+            ?: call(recognizer, "createStream")
+            ?: error("Unable to create sherpa-onnx online stream.")
+
+        @Synchronized
+        fun accept(pcm16: ByteArray): List<String> {
+            if (pcm16.isEmpty()) return emptyList()
+            call(stream, "acceptWaveform", pcm16ToFloat(pcm16), SAMPLE_RATE)
+            while ((call(recognizer, "isReady", stream) as? Boolean) == true) {
+                call(recognizer, "decode", stream)
+            }
+            if ((call(recognizer, "isEndpoint", stream) as? Boolean) == true) {
+                call(stream, "acceptWaveform", FloatArray(SAMPLE_RATE * 8 / 10), SAMPLE_RATE)
+                while ((call(recognizer, "isReady", stream) as? Boolean) == true) {
+                    call(recognizer, "decode", stream)
+                }
+                val text = resultText(call(recognizer, "getResult", stream)).trim()
+                call(recognizer, "reset", stream)
+                return if (text.isNotBlank()) listOf(text) else emptyList()
+            }
+            return emptyList()
+        }
+
+        override fun close() {
+            runCatching { callOptional(stream, listOf("release", "close")) }
+            runCatching { callOptional(recognizer, listOf("release", "close")) }
+        }
+    }
+
+    inner class OfflineWhisper(modelDir: File) : Closeable {
+        private val whisper = config(
+            "OfflineWhisperModelConfig",
+            mapOf(
+                "encoder" to File(modelDir, "base-encoder.int8.onnx").absolutePath,
+                "decoder" to File(modelDir, "base-decoder.int8.onnx").absolutePath,
+                "language" to "ru",
+                "task" to "transcribe",
+                "tailPaddings" to 1000
+            )
+        )
+        private val model = config(
+            "OfflineModelConfig",
+            mapOf(
+                "whisper" to whisper,
+                "tokens" to File(modelDir, "base-tokens.txt").absolutePath,
+                "numThreads" to 2,
+                "provider" to "cpu",
+                "modelType" to "whisper"
+            )
+        )
+        private val recognizerConfig = config(
+            "OfflineRecognizerConfig",
+            mapOf("modelConfig" to model, "decodingMethod" to "greedy_search")
+        )
+        private val recognizer = createRecognizer("OfflineRecognizer", recognizerConfig)
+
+        fun decode(samples: FloatArray): String {
+            val stream = call(recognizer, "createStream")
+                ?: error("Could not create Whisper stream.")
+            return try {
+                call(stream, "acceptWaveform", samples, SAMPLE_RATE)
+                call(recognizer, "decode", stream)
+                resultText(call(recognizer, "getResult", stream)).trim()
+            } finally {
+                callOptional(stream, listOf("release", "close"))
+            }
+        }
+
+        override fun close() {
+            runCatching { callOptional(recognizer, listOf("release", "close")) }
+        }
     }
 }
 
-internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
-    private val featureConfig = FeatureConfig.builder()
-        .setSampleRate(SAMPLE_RATE)
-        .setFeatureDim(FEATURE_DIM)
-        .setDither(0.0f)
-        .build()
+internal class VoxNexusEnglishAsr(modelDir: File, assetManager: AssetManager) : OfflineAsrEngine {
+    private val engine = SherpaOnnxRuntime(assetManager).StreamingEnglish(modelDir)
+    override fun accept(pcm16: ByteArray): List<String> = engine.accept(pcm16)
+    override fun close() = engine.close()
+}
 
-    private val whisperConfig = OfflineWhisperModelConfig.builder()
-        .setEncoder(File(modelDir, "base-encoder.int8.onnx").absolutePath)
-        .setDecoder(File(modelDir, "base-decoder.int8.onnx").absolutePath)
-        .setLanguage("ru")
-        .setTask("transcribe")
-        .setTailPaddings(1000)
-        .build()
-
-    private val modelConfig = OfflineModelConfig.builder()
-        .setWhisper(whisperConfig)
-        .setTokens(File(modelDir, "base-tokens.txt").absolutePath)
-        .setNumThreads(2)
-        .setProvider("cpu")
-        .setModelType("whisper")
-        .build()
-
-    private val recognizer = OfflineRecognizer(
-        OfflineRecognizerConfig.builder()
-            .setFeatureConfig(featureConfig)
-            .setOfflineModelConfig(modelConfig)
-            .setDecodingMethod("greedy_search")
-            .build()
-    )
-
-    // Retain float chunks rather than boxing every sample. Keep 200 ms pre-roll so
-    // the first consonant is not lost while the simple energy VAD opens.
+internal class WhisperRussianAsr(modelDir: File, assetManager: AssetManager) : OfflineAsrEngine {
+    private val engine = SherpaOnnxRuntime(assetManager).OfflineWhisper(modelDir)
     private val pendingChunks = ArrayList<FloatArray>()
     private val preRoll = ArrayDeque<FloatArray>()
     private var pendingSamples = 0
@@ -172,13 +284,12 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
                 pendingSamples += leadIn.size
             }
         }
-        // Keep trailing silence in the segment for Whisper's acoustic context.
         pendingChunks += samples
         pendingSamples += samples.size
 
-        val longEnoughToFlush = silenceSamples >= (SAMPLE_RATE * TRAILING_SILENCE_SECONDS).toInt()
-        val reachedSafetyLimit = pendingSamples >= SAMPLE_RATE * MAX_SEGMENT_SECONDS
-        if (!longEnoughToFlush && !reachedSafetyLimit) return emptyList()
+        val silenceDone = silenceSamples >= (SAMPLE_RATE * TRAILING_SILENCE_SECONDS).toInt()
+        val safetyLimit = pendingSamples >= SAMPLE_RATE * MAX_SEGMENT_SECONDS
+        if (!silenceDone && !safetyLimit) return emptyList()
 
         val result = decodePending()
         pendingChunks.clear()
@@ -196,17 +307,9 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
             chunk.copyInto(joined, destinationOffset = offset)
             offset += chunk.size
         }
-        val stream: OfflineStream = recognizer.createStream()
-        return try {
-            stream.acceptWaveform(joined, SAMPLE_RATE)
-            recognizer.decode(stream)
-            recognizer.getResult(stream).text.trim()
-        } catch (e: Exception) {
-            Log.e(TAG, "Whisper Base inference failed", e)
-            ""
-        } finally {
-            stream.release()
-        }
+        return runCatching { engine.decode(joined) }
+            .onFailure { Log.e(TAG, "Whisper Base inference failed", it) }
+            .getOrDefault("")
     }
 
     override fun close() {
@@ -215,15 +318,11 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
             pendingSamples = 0
             preRoll.clear()
         }
-        recognizer.release()
+        engine.close()
     }
 
     companion object {
         private const val TAG = "VOXO-WhisperRU"
-        private const val SPEECH_RMS_THRESHOLD = 0.008f
-        private const val TRAILING_SILENCE_SECONDS = 0.65f
-        private const val MAX_SEGMENT_SECONDS = 10
-        private const val PRE_ROLL_CHUNKS = 2
     }
 }
 
@@ -247,4 +346,7 @@ private fun rms(samples: FloatArray): Float {
 }
 
 private const val SAMPLE_RATE = 16000
-private const val FEATURE_DIM = 80
+private const val SPEECH_RMS_THRESHOLD = 0.008f
+private const val TRAILING_SILENCE_SECONDS = 0.65f
+private const val MAX_SEGMENT_SECONDS = 10
+private const val PRE_ROLL_CHUNKS = 2
