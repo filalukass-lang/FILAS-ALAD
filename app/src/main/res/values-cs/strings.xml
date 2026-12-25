@@ -110,4 +110,20 @@
     <string name="offline_speech_imported">Model Vosk %1$s byl importován.</string>
     <string name="offline_speech_import_failed">Import hlasového modelu selhal: %1$s</string>
 
+
+    <string name="offline_translation_engine">Offline překladový engine</string>
+    <string name="offline_engine_voxnexus">VoxNexus · rychlý</string>
+    <string name="offline_engine_eurollm">EuroLLM · experimentální</string>
+    <string name="offline_context_title">Kontext dialogu a přirozený překlad</string>
+    <string name="offline_context_description">Využije předchozí repliky pro slang, idiomy, humor a styl postavy (nejlépe s EuroLLM).</string>
+    <string name="offline_import_eurollm">Importovat EuroLLM 1.7B Q4 GGUF</string>
+    <string name="offline_import_voxnexus_asr">Importovat anglický VoxNexus ASR (vyber 4 soubory)</string>
+    <string name="offline_import_whisper_ru">Importovat ruský Whisper Base (vyber 3 soubory)</string>
+    <string name="offline_legacy_models">Kompatibilní / starší hlasové modely</string>
+    <string name="offline_import_legacy_vosk_en">Importovat starší anglický Vosk ZIP</string>
+    <string name="offline_import_legacy_vosk_ru">Importovat starší ruský Vosk ZIP</string>
+    <string name="offline_eurollm_imported">Model EuroLLM byl importován.</string>
+    <string name="offline_asr_imported">Offline hlasový model byl importován.</string>
+    <string name="offline_asr_import_failed">Import hlasového modelu selhal: %1$s</string>
+
 </resources>
