@@ -117,11 +117,30 @@ class OfflineModelStore(context: Context) {
     }
 
     /**
-     * Imports the four INT8 ONNX files from VoxNexus-ASR-en-24M-v1/int8.
-     * Select encoder.onnx, decoder.onnx, joiner.onnx and tokens.txt together.
+     * Imports the official sherpa-onnx streaming Zipformer English model
+     * (2023-06-21). The upstream release uses versioned filenames; normalize
+     * them to the stable internal names consumed by StreamingEnglish.
+     *
+     * Select encoder-epoch-99-avg-1.int8.onnx, decoder-epoch-99-avg-1.onnx,
+     * joiner-epoch-99-avg-1.int8.onnx and tokens.txt together.
      */
     suspend fun importVoxNexusEnglishAsr(uris: List<Uri>): File =
-        importAsrFiles(uris, englishAsrDir, setOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt"))
+        importAsrFiles(
+            uris,
+            englishAsrDir,
+            setOf(
+                "encoder-epoch-99-avg-1.int8.onnx",
+                "decoder-epoch-99-avg-1.onnx",
+                "joiner-epoch-99-avg-1.int8.onnx",
+                "tokens.txt"
+            ),
+            mapOf(
+                "encoder-epoch-99-avg-1.int8.onnx" to "encoder.onnx",
+                "decoder-epoch-99-avg-1.onnx" to "decoder.onnx",
+                "joiner-epoch-99-avg-1.int8.onnx" to "joiner.onnx",
+                "tokens.txt" to "tokens.txt"
+            )
+        )
 
     /**
      * Imports the multilingual Whisper Base INT8 encoder/decoder and token table.
@@ -153,7 +172,8 @@ class OfflineModelStore(context: Context) {
     private suspend fun importAsrFiles(
         uris: List<Uri>,
         destination: File,
-        requiredFiles: Set<String>
+        requiredFiles: Set<String>,
+        normalizedNames: Map<String, String> = requiredFiles.associateWith { it }
     ): File = withContext(Dispatchers.IO) {
         require(uris.size >= requiredFiles.size) { "Select all ${requiredFiles.size} model files at once." }
         root.mkdirs()
@@ -169,7 +189,9 @@ class OfflineModelStore(context: Context) {
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 } ?: uri.lastPathSegment?.substringAfterLast('/') ?: error("Cannot read selected model filename.")
                 require(name in requiredFiles) { "Unexpected model file: $name" }
-                val output = File(staging, name)
+                val outputName = normalizedNames[name]
+                    ?: error("No internal filename mapping exists for $name.")
+                val output = File(staging, outputName)
                 appContext.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(output).use { stream -> input.copyTo(stream, 1024 * 1024) }
                 } ?: error("Cannot read model file $name.")
