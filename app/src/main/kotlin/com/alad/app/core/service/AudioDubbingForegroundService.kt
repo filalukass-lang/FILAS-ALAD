@@ -167,21 +167,35 @@ class AudioDubbingForegroundService : Service() {
                 // Offline subtitles are an exclusive backend: no Gemini socket, audio player or
                 // generated dubbing is started. The existing online path below remains unchanged.
                 if (offlineEnabled) {
+                    // Offline ASR/MT callbacks run on native/worker threads. Serialize
+                    // subtitle repository mutations on Android's main thread so the
+                    // floating-caption pager and its timers cannot race each other.
+                    val offlineMainHandler = Handler(Looper.getMainLooper())
                     val processor = OfflineSubtitleProcessor(
                         context = applicationContext,
                         sourceLanguage = sourceLang,
                         targetLanguage = targetLang,
                         onSubtitle = { translated ->
-                            DubbingSessionRepository.updateOfflineSubtitleText(translated, isFinal = true)
+                            offlineMainHandler.post {
+                                DubbingSessionRepository.updateOfflineSubtitleText(translated, isFinal = true)
+                            }
                         },
                         onPartialSubtitle = { partial ->
                             // Both offline translators emit cumulative snapshots. Replace
                             // the visible offline turn instead of appending duplicate fragments.
-                            DubbingSessionRepository.updateOfflineSubtitleText(partial, isFinal = false)
+                            offlineMainHandler.post {
+                                DubbingSessionRepository.updateOfflineSubtitleText(partial, isFinal = false)
+                            }
                         },
-                        onStatus = { status -> DubbingSessionRepository.setConnectionStatus(status) },
+                        onStatus = { status ->
+                            offlineMainHandler.post {
+                                DubbingSessionRepository.setConnectionStatus(status)
+                            }
+                        },
                         onError = { error ->
-                            DubbingSessionRepository.setConnectionStatus("Offline error: ${error.message}")
+                            offlineMainHandler.post {
+                                DubbingSessionRepository.setConnectionStatus("Offline error: ${error.message}")
+                            }
                             Log.e(TAG, "Offline subtitle processor error", error)
                         },
                         translationEngine = offlineMtEngine,
