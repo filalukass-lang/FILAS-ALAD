@@ -65,7 +65,6 @@ fun MainScreen(
     onImportTranslationModel: () -> Unit = {},
     onImportEnglishSpeechModel: () -> Unit = {},
     onImportRussianSpeechModel: () -> Unit = {},
-    onImportEuroLlmModel: () -> Unit = {},
     onImportVoxNexusEnglishAsr: () -> Unit = {},
     onImportWhisperRussianAsr: () -> Unit = {}
 ) {
@@ -79,8 +78,6 @@ fun MainScreen(
     val targetLang by viewModel.targetLang.collectAsState()
     val sourceLang by viewModel.sourceLang.collectAsState()
     val offlineSubtitlesEnabled by viewModel.offlineSubtitlesEnabled.collectAsState()
-    val offlineMtEngine by viewModel.offlineMtEngine.collectAsState()
-    val offlineContextEnabled by viewModel.offlineContextEnabled.collectAsState()
     val targetDialect by viewModel.targetDialect.collectAsState()
 
     val dubbingVol by viewModel.dubbingVolume.collectAsState()
@@ -609,32 +606,7 @@ fun MainScreen(
                             }
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(stringResource(R.string.offline_translation_engine), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                FilterChip(
-                                    selected = offlineMtEngine == "VOXNEXUS",
-                                    onClick = { viewModel.setOfflineMtEngine("VOXNEXUS") },
-                                    label = { Text(stringResource(R.string.offline_engine_voxnexus)) }
-                                )
-                                FilterChip(
-                                    selected = offlineMtEngine == "EUROLLM",
-                                    onClick = { viewModel.setOfflineMtEngine("EUROLLM") },
-                                    label = { Text(stringResource(R.string.offline_engine_eurollm)) }
-                                )
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.offline_context_title), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                    Text(stringResource(R.string.offline_context_description), color = TextMuted, fontSize = 11.sp)
-                                }
-                                Switch(
-                                    checked = offlineContextEnabled,
-                                    onCheckedChange = { viewModel.setOfflineContextEnabled(it) }
-                                )
-                            }
+                            Text(stringResource(R.string.offline_engine_voxnexus), color = TextMuted, fontSize = 11.sp)
                             Text(stringResource(R.string.offline_import_models), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             Text(
                                 offlineModelStatus.ifBlank { stringResource(R.string.offline_model_status_loading) },
@@ -645,9 +617,6 @@ fun MainScreen(
                             )
                             OutlinedButton(onClick = onImportTranslationModel, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.offline_import_translation))
-                            }
-                            OutlinedButton(onClick = onImportEuroLlmModel, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_eurollm))
                             }
                             OutlinedButton(onClick = onImportVoxNexusEnglishAsr, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.offline_import_voxnexus_asr))
