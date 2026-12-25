@@ -168,7 +168,7 @@ private class SherpaOnnxRuntime {
                 "tokens" to File(modelDir, "tokens.txt").absolutePath,
                 "numThreads" to 2,
                 "provider" to "cpu",
-                "modelType" to "zipformer2"
+                "modelType" to "zipformer"
             )
         )
         private val recognizerConfig = config(
