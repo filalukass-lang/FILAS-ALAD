@@ -197,41 +197,59 @@ class OfflineSubtitleProcessor(
     override fun close() {
         running.set(false)
         val activeWorker = worker
-        activeWorker?.interrupt()
-        activeWorker?.join(30_000)
-        val workerStopped = activeWorker?.isAlive != true
         worker = null
+        activeWorker?.interrupt()
 
-        // Cancel native inference, then wait before freeing any recognizer/model handles.
+        // Request cancellation immediately, but never block Service.onStartCommand
+        // or the UI thread while native inference is winding down.
         engine?.cancel()
         euroLlmEngine?.cancel()
         translatorExecutor.shutdownNow()
-        val translationsStopped = translatorExecutor.awaitTermination(30, TimeUnit.SECONDS)
-
-        if (workerStopped) {
-            speechEngine?.close()
-            speechEngine = null
-            recognizer?.close()
-            recognizer = null
-            voskModel?.close()
-            voskModel = null
-        } else {
-            // A native ASR decode cannot be safely freed while its worker is still inside JNI.
-            Log.e(TAG, "ASR worker did not stop in time; keeping native handles alive to avoid a use-after-free")
-        }
-
-        if (translationsStopped) {
-            engine?.close()
-            engine = null
-            euroLlmEngine?.close()
-            euroLlmEngine = null
-        } else {
-            // Same rule for native translation: safety first; OS reclaims these at process exit.
-            Log.e(TAG, "Native translation did not stop in time; keeping its model handles alive")
-        }
-
-        contextManager.clear()
         queue.clear()
+
+        Thread({
+            var workerStopped = true
+            try {
+                activeWorker?.join(30_000)
+                workerStopped = activeWorker?.isAlive != true
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                workerStopped = false
+            }
+
+            val translationsStopped = try {
+                translatorExecutor.awaitTermination(30, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+
+            if (workerStopped) {
+                speechEngine?.close()
+                speechEngine = null
+                recognizer?.close()
+                recognizer = null
+                voskModel?.close()
+                voskModel = null
+            } else {
+                // A native ASR decode cannot be freed while its worker is still inside JNI.
+                Log.e(TAG, "ASR worker did not stop in time; retaining native ASR handles to avoid use-after-free")
+            }
+
+            if (translationsStopped) {
+                engine?.close()
+                engine = null
+                euroLlmEngine?.close()
+                euroLlmEngine = null
+            } else {
+                // Safety first; the OS reclaims remaining handles at process exit.
+                Log.e(TAG, "Native translation did not stop in time; retaining its model handles")
+            }
+            contextManager.clear()
+        }, "VOXO-Offline-Cleanup").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     companion object { private const val TAG = "VOXO-Offline" }
