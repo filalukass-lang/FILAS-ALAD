@@ -1,0 +1,173 @@
+package com.alad.app.offline
+
+import android.util.Log
+import com.k2fsa.sherpa.onnx.EndpointConfig
+import com.k2fsa.sherpa.onnx.EndpointRule
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.OfflineModelConfig
+import com.k2fsa.sherpa.onnx.OfflineRecognizer
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OfflineStream
+import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineRecognizer
+import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
+import com.k2fsa.sherpa.onnx.OnlineStream
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import java.io.Closeable
+import java.io.File
+import kotlin.math.sqrt
+
+/**
+ * Speech recognizers share the app's PCM16 mono 16 kHz capture format.
+ * English uses VoxNexus' streaming Zipformer2 transducer via sherpa-onnx.
+ * Russian uses the multilingual Whisper Base INT8 ONNX export via sherpa-onnx.
+ */
+internal interface OfflineAsrEngine : Closeable {
+    fun accept(pcm16: ByteArray): List<String>
+}
+
+internal class VoxNexusEnglishAsr(modelDir: File) : OfflineAsrEngine {
+    private val recognizer = OnlineRecognizer(
+        config = OnlineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80, dither = 0.0f),
+            modelConfig = OnlineModelConfig(
+                transducer = OnlineTransducerModelConfig(
+                    encoder = File(modelDir, "encoder.onnx").absolutePath,
+                    decoder = File(modelDir, "decoder.onnx").absolutePath,
+                    joiner = File(modelDir, "joiner.onnx").absolutePath
+                ),
+                tokens = File(modelDir, "tokens.txt").absolutePath,
+                numThreads = 2,
+                provider = "cpu",
+                modelType = "zipformer2"
+            ),
+            endpointConfig = EndpointConfig(
+                rule1 = EndpointRule(false, 0.90f, 0.0f),
+                rule2 = EndpointRule(true, 0.65f, 0.0f),
+                rule3 = EndpointRule(false, 0.0f, 12.0f)
+            ),
+            enableEndpoint = true,
+            decodingMethod = "modified_beam_search",
+            maxActivePaths = 4
+        )
+    )
+    private val stream: OnlineStream = recognizer.createStream()
+
+    @Synchronized
+    override fun accept(pcm16: ByteArray): List<String> {
+        if (pcm16.isEmpty()) return emptyList()
+        val samples = pcm16ToFloat(pcm16)
+        stream.acceptWaveform(samples, SAMPLE_RATE)
+        while (recognizer.isReady(stream)) recognizer.decode(stream)
+
+        if (recognizer.isEndpoint(stream)) {
+            val text = recognizer.getResult(stream).text.trim()
+            recognizer.reset(stream)
+            return if (text.isNotBlank()) listOf(text) else emptyList()
+        }
+        return emptyList()
+    }
+
+    override fun close() {
+        try { stream.release() } catch (_: Exception) {}
+        try { recognizer.release() } catch (_: Exception) {}
+    }
+}
+
+internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
+    private val recognizer = OfflineRecognizer(
+        config = OfflineRecognizerConfig(
+            featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80, dither = 0.0f),
+            modelConfig = OfflineModelConfig(
+                whisper = OfflineWhisperModelConfig(
+                    encoder = File(modelDir, "base-encoder.int8.onnx").absolutePath,
+                    decoder = File(modelDir, "base-decoder.int8.onnx").absolutePath,
+                    language = "ru",
+                    task = "transcribe",
+                    tailPaddings = 1000
+                ),
+                tokens = File(modelDir, "base-tokens.txt").absolutePath,
+                numThreads = 2,
+                provider = "cpu",
+                modelType = "whisper"
+            ),
+            decodingMethod = "greedy_search"
+        )
+    )
+    private val pending = ArrayList<Float>(SAMPLE_RATE * MAX_SEGMENT_SECONDS)
+    private var silenceSamples = 0
+
+    @Synchronized
+    override fun accept(pcm16: ByteArray): List<String> {
+        if (pcm16.isEmpty()) return emptyList()
+        val samples = pcm16ToFloat(pcm16)
+        val rms = rms(samples)
+        val speech = rms >= SPEECH_RMS_THRESHOLD
+        if (speech) silenceSamples = 0 else silenceSamples += samples.size
+
+        // Keep a short lead-in and trailing silence for Whisper's acoustic context.
+        if (pending.isEmpty() && !speech) return emptyList()
+        pending.addAll(samples.toList())
+
+        val longEnoughToFlush = silenceSamples >= SAMPLE_RATE * TRAILING_SILENCE_SECONDS
+        val reachedSafetyLimit = pending.size >= SAMPLE_RATE * MAX_SEGMENT_SECONDS
+        if (!longEnoughToFlush && !reachedSafetyLimit) return emptyList()
+
+        val result = decodePending()
+        pending.clear()
+        silenceSamples = 0
+        return if (result.isNotBlank()) listOf(result) else emptyList()
+    }
+
+    private fun decodePending(): String {
+        if (pending.size < SAMPLE_RATE / 2) return ""
+        val stream: OfflineStream = recognizer.createStream()
+        return try {
+            stream.acceptWaveform(pending.toFloatArray(), SAMPLE_RATE)
+            recognizer.decode(stream)
+            recognizer.getResult(stream).text.trim()
+        } catch (e: Exception) {
+            Log.e(TAG, "Whisper Base inference failed", e)
+            ""
+        } finally {
+            stream.release()
+        }
+    }
+
+    override fun close() {
+        synchronized(this) {
+            if (pending.isNotEmpty()) decodePending()
+            pending.clear()
+        }
+        recognizer.release()
+    }
+
+    companion object {
+        private const val TAG = "VOXO-WhisperRU"
+        private const val SPEECH_RMS_THRESHOLD = 0.008f
+        private const val TRAILING_SILENCE_SECONDS = 0.65f
+        private const val MAX_SEGMENT_SECONDS = 10
+    }
+}
+
+internal fun pcm16ToFloat(bytes: ByteArray): FloatArray {
+    val count = bytes.size / 2
+    val output = FloatArray(count)
+    var source = 0
+    for (i in 0 until count) {
+        val sample = (bytes[source].toInt() and 0xff) or (bytes[source + 1].toInt() shl 8)
+        output[i] = sample.toShort().toFloat() / 32768.0f
+        source += 2
+    }
+    return output
+}
+
+private fun rms(samples: FloatArray): Float {
+    if (samples.isEmpty()) return 0f
+    var energy = 0.0
+    for (sample in samples) energy += sample.toDouble() * sample.toDouble()
+    return sqrt(energy / samples.size).toFloat()
+}
+
+private const val SAMPLE_RATE = 16000
