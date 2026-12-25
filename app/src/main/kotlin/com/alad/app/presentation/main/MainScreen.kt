@@ -58,6 +58,7 @@ import kotlin.math.sin
 @Composable
 fun MainScreen(
     viewModel: MainViewModel,
+    offlineModelStatus: String = "",
     onNavigateToSettings: () -> Unit,
     onConnectClicked: () -> Unit,
     onDisconnectClicked: () -> Unit,
@@ -635,6 +636,13 @@ fun MainScreen(
                                 )
                             }
                             Text(stringResource(R.string.offline_import_models), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(
+                                offlineModelStatus.ifBlank { stringResource(R.string.offline_model_status_loading) },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp
+                            )
                             OutlinedButton(onClick = onImportTranslationModel, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.offline_import_translation))
                             }
