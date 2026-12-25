@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /** Private, user-imported offline model storage. No model is bundled or downloaded by VOXO. */
@@ -34,6 +35,43 @@ class OfflineModelStore(context: Context) {
 
     fun hasSpeechModel(language: String): Boolean =
         language in setOf("en", "ru") && File(speechModel(language), "conf/model.conf").isFile
+
+    /** Human-readable inventory with stable short SHA-256 identifiers for the UI. */
+    fun statusReport(): String {
+        fun describe(label: String, ready: Boolean, files: List<File>): String {
+            if (!ready) return "$label: NOT INSTALLED"
+            val total = files.sumOf { it.length() }
+            val digest = MessageDigest.getInstance("SHA-256")
+            files.sortedBy { it.name }.forEach { file ->
+                digest.update(file.name.toByteArray(Charsets.UTF_8))
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+            }
+            val id = digest.digest().take(6).joinToString("") { "%02x".format(it) }
+            val mib = total / (1024.0 * 1024.0)
+            return "$label: READY · %.1f MiB · ID %s".format(java.util.Locale.US, mib, id)
+        }
+        val enFiles = listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+            .map { File(englishAsrDir, it) }
+        val ruFiles = listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")
+            .map { File(russianAsrDir, it) }
+        val voskEn = speechModel("en").walkTopDown().filter { it.isFile }.toList()
+        val voskRu = speechModel("ru").walkTopDown().filter { it.isFile }.toList()
+        return listOf(
+            describe("VoxNexus MT", hasTranslationModel(), listOf(translationModel)),
+            describe("EuroLLM", hasEuroLlmModel(), listOf(euroLlmModel)),
+            describe("English VoxNexus ASR", hasVoxNexusEnglishAsr(), enFiles),
+            describe("Russian Whisper Base", hasWhisperRussianAsr(), ruFiles),
+            describe("Legacy Vosk EN", hasSpeechModel("en"), voskEn),
+            describe("Legacy Vosk RU", hasSpeechModel("ru"), voskRu)
+        ).joinToString("\\n")
+    }
 
     suspend fun importTranslationModel(uri: Uri): File = withContext(Dispatchers.IO) {
         root.mkdirs()
