@@ -12,6 +12,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
@@ -37,6 +38,8 @@ class OfflineSubtitleProcessor(
     private val queue = ArrayBlockingQueue<ByteArray>(120)
     private val droppedAudioFrames = AtomicLong(0)
     private val processedAudioFrames = AtomicLong(0)
+    private val lastAudioFrameNanos = AtomicLong(0)
+    @Volatile private var audioInputWatchdogTask: ScheduledFuture<*>? = null
     private val running = AtomicBoolean(false)
     // Bound pending translations so slow native inference cannot grow memory indefinitely.
     private val translatorExecutor = ThreadPoolExecutor(
@@ -146,13 +149,26 @@ class OfflineSubtitleProcessor(
             throw e
         }
         running.set(true)
+        lastAudioFrameNanos.set(System.nanoTime())
+        audioInputWatchdogTask = translationWatchdog.scheduleAtFixedRate({
+            val silenceMs = TimeUnit.NANOSECONDS.toMillis(
+                System.nanoTime() - lastAudioFrameNanos.get()
+            )
+            if (running.get() &&
+                silenceMs >= AUDIO_INPUT_TIMEOUT_SECONDS * 1_000L &&
+                translatorExecutor.activeCount == 0
+            ) {
+                onStatus("Offline: nepřichází zvukový vstup. Zkontroluj zachytávání zvuku, oprávnění mikrofonu a hlasitost reproduktoru.")
+            }
+        }, AUDIO_INPUT_TIMEOUT_SECONDS, AUDIO_INPUT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         worker = Thread(::processAudio, "VOXO-Offline-ASR").apply { isDaemon = true; start() }
-        onStatus("Offline subtitles active")
+        onStatus("Offline: poslouchám ${sourceLanguage.uppercase()}…")
     }
 
     /** Non-blocking capture-thread entry point. Returns false if the bounded queue is saturated. */
     fun offer(pcm16: ByteArray): Boolean {
         if (!running.get() || pcm16.isEmpty()) return false
+        lastAudioFrameNanos.set(System.nanoTime())
         val accepted = queue.offer(pcm16.copyOf())
         if (!accepted) {
             val drops = droppedAudioFrames.incrementAndGet()
@@ -365,6 +381,8 @@ class OfflineSubtitleProcessor(
         // or the UI thread while native inference is winding down.
         engine?.cancel()
         euroLlmEngine?.cancel()
+        audioInputWatchdogTask?.cancel(false)
+        audioInputWatchdogTask = null
         translationWatchdog.shutdownNow()
         translatorExecutor.shutdownNow()
         queue.clear()
@@ -418,6 +436,7 @@ class OfflineSubtitleProcessor(
         private const val TAG = "VOXO-Offline"
         private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
         private const val TRANSLATION_TIMEOUT_SECONDS = 60L
+        private const val AUDIO_INPUT_TIMEOUT_SECONDS = 5L
         private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
     }
 }
