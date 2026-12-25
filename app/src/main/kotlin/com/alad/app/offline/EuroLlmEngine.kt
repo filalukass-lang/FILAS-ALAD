@@ -2,10 +2,22 @@ package com.alad.app.offline
 
 import java.io.Closeable
 
+/** JNI callback used to publish cumulative, word-boundary-safe partial subtitles. */
+internal class EuroLlmPartialSink(private val onPartial: (String) -> Unit) {
+    fun emit(text: String) {
+        onPartial(text)
+    }
+}
+
 /** Small JNI wrapper around the llama.cpp library already bundled for VoxNexus. */
 internal class EuroLlmBridge {
     external fun load(nativeLibraryDir: String, modelPath: String, threadCount: Int): Long
-    external fun translate(handle: Long, prompt: String, maxTokens: Int): String
+    external fun translate(
+        handle: Long,
+        prompt: String,
+        maxTokens: Int,
+        partialSink: EuroLlmPartialSink
+    ): String
     external fun cancel(handle: Long)
     external fun close(handle: Long)
 
@@ -20,10 +32,15 @@ class EuroLlmEngine private constructor(
     private var handle: Long
 ) : Closeable {
     @Synchronized
-    fun translate(prompt: String, maxTokens: Int = DEFAULT_MAX_TOKENS): String {
+    fun translate(
+        prompt: String,
+        maxTokens: Int = DEFAULT_MAX_TOKENS,
+        onPartial: (String) -> Unit = {}
+    ): String {
         check(handle != 0L) { "EuroLLM is not loaded." }
         require(maxTokens in 16..96) { "EuroLLM output limit must be between 16 and 96 tokens." }
-        val result = bridge.translate(handle, prompt, maxTokens).trim()
+        val sink = EuroLlmPartialSink(onPartial)
+        val result = bridge.translate(handle, prompt, maxTokens, sink).trim()
         val errorPrefix = "[[VOXO_EUROLLM_ERROR:"
         if (result.startsWith(errorPrefix) && result.endsWith("]]")) {
             val detail = result.removePrefix(errorPrefix).removeSuffix("]]").trim()
