@@ -96,4 +96,18 @@
     <string name="notification_text">Připojeno, probíhá dabing…</string>
     <string name="notification_disconnect">Odpojit</string>
     <string name="how_to_title">Rychlý návod</string>
+
+    <string name="offline_subtitles_title">Offline titulky</string>
+    <string name="offline_subtitles_description">Lokální rozpoznávání řeči a překlad. Bez Gemini API a internetu.</string>
+    <string name="offline_source_speech">Zdrojová řeč</string>
+    <string name="offline_import_models">Import modelů (stačí jednou)</string>
+    <string name="offline_import_translation">Importovat překladač VoxNexus Q4_0</string>
+    <string name="offline_import_english">Importovat anglický hlasový model Vosk</string>
+    <string name="offline_import_russian">Importovat ruský hlasový model Vosk</string>
+    <string name="offline_model_download_note">Nejprve stáhni soubory GGUF a ZIP s Vosk modely z oficiálních stránek. Modely se uloží soukromě do telefonu.</string>
+    <string name="offline_translation_imported">Model VoxNexus byl importován.</string>
+    <string name="offline_translation_import_failed">Import modelu selhal: %1$s</string>
+    <string name="offline_speech_imported">Model Vosk %1$s byl importován.</string>
+    <string name="offline_speech_import_failed">Import hlasového modelu selhal: %1$s</string>
+
 </resources>
