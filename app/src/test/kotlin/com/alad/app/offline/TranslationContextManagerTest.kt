@@ -20,7 +20,7 @@ class TranslationContextManagerTest {
     }
 
     @Test
-    fun keepsOnlyTheTwoMostRecentDialogueTurns() {
+    fun doesNotInjectDialogueHistoryIntoTheDocumentedTranslationPrompt() {
         val manager = TranslationContextManager(enabled = true)
         for (index in 1..5) {
             manager.remember("source-$index", "český překlad $index")
@@ -31,8 +31,8 @@ class TranslationContextManagerTest {
         assertFalse(prompt.contains("source-1"))
         assertFalse(prompt.contains("source-2"))
         assertFalse(prompt.contains("source-3"))
-        assertTrue(prompt.contains("source-4"))
-        assertTrue(prompt.contains("source-5"))
+        assertFalse(prompt.contains("source-4"))
+        assertFalse(prompt.contains("source-5"))
         assertTrue(prompt.contains("new line"))
     }
 
