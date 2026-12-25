@@ -25,35 +25,34 @@ class TranslationContextManager(private val enabled: Boolean) {
         val languageName = when (sourceLanguage) {
             "en" -> "English"
             "ru" -> "Russian"
-            else -> "unknown"
+            else -> error("Unsupported EuroLLM source language: $sourceLanguage")
         }
+        // Keep only a tiny, recent context window. Long prompts are expensive on
+        // mobile CPU and do not help a single subtitle enough to justify the delay.
         val context = if (enabled && history.isNotEmpty()) {
-            history.joinToString("\n") { "Original: ${it.source}\nCzech: ${it.czech}" }
+            history.takeLast(MAX_TURNS).joinToString("\\n") {
+                "Previous: ${it.source.take(MAX_CONTEXT_CHARS)}\\nCzech: ${it.czech.take(MAX_CONTEXT_CHARS)}"
+            } + "\\n"
         } else {
-            "(No previous dialogue context.)"
+            ""
         }
-        // Follow EuroLLM-1.7B-Instruct's documented ChatML translation pattern:
-        // an empty system turn, one explicit translation instruction in the user turn,
-        // then the source/target labels and an open assistant turn.
-        // Keep localization constraints in the task instruction, not a separate
-        // natural-language system persona, to stay close to the model's training format.
-        return """
-            <|im_start|>system
-            <|im_end|>
-            <|im_start|>user
-            Translate the following $languageName source text to Czech.
-            Produce a natural, conversational Czech subtitle, not a literal word-for-word translation.
-            Preserve the meaning, speaker's tone, emotion, humor, sarcasm, idioms, slang and profanity.
-            Do not sanitize strong language, invent details, explain the translation or add quotation marks.
-            Keep names and established game terminology consistent. Return only the Czech translation.
 
-            Previous dialogue context (use only to understand references; do not translate again):
-            $context
-
-            $languageName: $source
-            Czech: <|im_end|>
-            <|im_start|>assistant
-        """.trimIndent()
+        // Mirrors the compact translation pattern from the official EuroLLM
+        // model card: ChatML system turn, one translation instruction, source
+        // label, target label, and an open assistant turn.
+        return buildString {
+            append("<|im_start|>system\\n<|im_end|>\\n")
+            append("<|im_start|>user\\n")
+            append("Translate the following ").append(languageName)
+            append(" source text to Czech. Use natural spoken Czech and preserve tone, slang and humor. Return only the translation.\\n")
+            if (context.isNotEmpty()) {
+                append("Dialogue context (for reference only):\\n")
+                append(context)
+            }
+            append(languageName).append(": ").append(source.trim().take(MAX_SOURCE_CHARS)).append("\\n")
+            append("Czech: <|im_end|>\\n")
+            append("<|im_start|>assistant\\n")
+        }
     }
 
     fun cleanOutput(raw: String): String {
@@ -68,6 +67,8 @@ class TranslationContextManager(private val enabled: Boolean) {
     fun clear() = history.clear()
 
     companion object {
-        private const val MAX_TURNS = 4
+        private const val MAX_TURNS = 2
+        private const val MAX_CONTEXT_CHARS = 140
+        private const val MAX_SOURCE_CHARS = 500
     }
 }
