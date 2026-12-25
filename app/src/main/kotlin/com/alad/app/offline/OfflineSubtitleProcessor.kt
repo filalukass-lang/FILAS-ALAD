@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Offline subtitles only: PCM16 mono/16 kHz -> VoxNexus English ASR / Whisper Russian / Vosk fallback
- * -> selectable VoxNexus MT or EuroLLM -> VOXO subtitle callback.
+ * -> VoxNexus MT -> VOXO subtitle callback.
  * Audio capture callbacks only enqueue frames; ASR and translation never block AudioRecord.
  */
 class OfflineSubtitleProcessor(
@@ -30,13 +30,11 @@ class OfflineSubtitleProcessor(
     private val onStatus: (String) -> Unit,
     private val onError: (Throwable) -> Unit,
     private val onPartialSubtitle: (String) -> Unit = {},
-    private val translationEngine: String = "VOXNEXUS",
-    contextEnabled: Boolean = true
 ) : Closeable {
     private val appContext = context.applicationContext
     private val store = OfflineModelStore(appContext)
-    // 12 seconds of 100ms PCM frames: enough headroom for CPU-bound Whisper ASR.
-    private val queue = ArrayBlockingQueue<ByteArray>(120)
+    // Keep at most ~3 seconds of 100ms audio; live captions must prefer current speech.
+    private val queue = ArrayBlockingQueue<ByteArray>(30)
     private val droppedAudioFrames = AtomicLong(0)
     private val processedAudioFrames = AtomicLong(0)
     private val lastAudioFrameNanos = AtomicLong(0)
@@ -45,7 +43,7 @@ class OfflineSubtitleProcessor(
     // Bound pending translations so slow native inference cannot grow memory indefinitely.
     private val translatorExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(2),
+        ArrayBlockingQueue<Runnable>(1),
         { r -> Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true } },
         { task, executor ->
             if (!executor.isShutdown) {
@@ -73,12 +71,9 @@ class OfflineSubtitleProcessor(
     @Volatile private var voskModel: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var engine: VoxNexusEngine? = null
-    @Volatile private var euroLlmEngine: EuroLlmEngine? = null
     @Volatile private var speechEngine: OfflineAsrEngine? = null
     @Volatile private var engineSourceLanguage = ""
     @Volatile private var engineTargetLanguage = ""
-    private val contextManager = TranslationContextManager(contextEnabled)
-    private val useEuroLlm = translationEngine.equals("EUROLLM", ignoreCase = true)
 
     fun start() {
         require(sourceLanguage == "en" || sourceLanguage == "ru") {
@@ -93,11 +88,10 @@ class OfflineSubtitleProcessor(
             else -> error("Unsupported offline source language: $sourceLanguage")
         }
         engineTargetLanguage = "ces_Latn"
-        if (useEuroLlm) {
-            check(store.hasEuroLlmModel()) { "Import the EuroLLM 1.7B Q4 GGUF model first." }
-        } else {
-            check(store.hasTranslationModel()) { "Import the VoxNexus Q4_0 translation model first." }
+        check(store.hasTranslationModel()) {
+            "Import the VoxNexus Q4_0 translation model first."
         }
+        ensureVoxNexusMemoryHeadroom()
 
         try {
             // Prefer the new recognition models. Keep Vosk available for compatibility
@@ -123,23 +117,14 @@ class OfflineSubtitleProcessor(
                 recognizer = Recognizer(voskModel, 16000.0f)
             }
 
-            if (useEuroLlm) {
-                ensureEuroLlmMemoryHeadroom()
-                euroLlmEngine = EuroLlmEngine.open(
-                    appContext.applicationInfo.nativeLibraryDir,
-                    store.euroLlmModel.absolutePath,
-                    threadCount = 2
-                )
-            } else {
-                engine = VoxNexusEngine.open(
-                    appContext.applicationInfo.nativeLibraryDir,
-                    store.translationModel.absolutePath
-                )
-                val languages = engine!!.languages
-                check(engineSourceLanguage in languages && engineTargetLanguage in languages) {
-                    "The imported VoxNexus model is missing the required language pair " +
-                        "$engineSourceLanguage → $engineTargetLanguage. Model languages: ${languages.joinToString()}"
-                }
+            engine = VoxNexusEngine.open(
+                appContext.applicationInfo.nativeLibraryDir,
+                store.translationModel.absolutePath
+            )
+            val languages = engine!!.languages
+            check(engineSourceLanguage in languages && engineTargetLanguage in languages) {
+                "The imported VoxNexus model is missing the required language pair " +
+                    "$engineSourceLanguage → $engineTargetLanguage. Model languages: ${languages.joinToString()}"
             }
         } catch (e: Throwable) {
             speechEngine?.close()
@@ -150,8 +135,6 @@ class OfflineSubtitleProcessor(
             voskModel = null
             engine?.close()
             engine = null
-            euroLlmEngine?.close()
-            euroLlmEngine = null
             throw e
         }
         running.set(true)
@@ -175,38 +158,49 @@ class OfflineSubtitleProcessor(
     fun offer(pcm16: ByteArray): Boolean {
         if (!running.get() || pcm16.isEmpty()) return false
         lastAudioFrameNanos.set(System.nanoTime())
-        val accepted = queue.offer(pcm16.copyOf())
+        val frame = pcm16.copyOf()
+        var accepted = queue.offer(frame)
         if (!accepted) {
+            // Drop the oldest stale frame and keep the newest live audio.
+            queue.poll()
+            accepted = queue.offer(frame)
             val drops = droppedAudioFrames.incrementAndGet()
             if (drops == 1L || drops % 20L == 0L) {
-                Log.w(TAG, "Offline audio queue full; dropped $drops PCM frames")
-                onStatus("Offline: rozpoznávání nestíhá zvuk (${queue.size} čekajících bloků, zahozeno $drops).")
+                Log.w(TAG, "Offline audio queue saturated; dropped $drops stale PCM frames")
+                onStatus("Offline: doháním živý zvuk; starší bloky byly přeskočeny ($drops).")
             }
         }
         return accepted
     }
 
     /**
-     * EuroLLM is a 1.7B native model. On a phone that is simultaneously running a game
-     * and ASR, attempting to map/load it with low available RAM can trigger Android's
-     * low-memory killer and terminate the whole process before Kotlin can catch anything.
-     * Refuse the load early with a readable status instead of risking a process death.
+     * Estimate memory needed by VoxNexus MT + the selected ASR model before native
+     * initialization. Android may kill a process on native allocation pressure before
+     * Kotlin can catch it, so refuse an obviously unsafe load with a readable status.
      */
-    private fun ensureEuroLlmMemoryHeadroom() {
-        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            ?: return
+    private fun ensureVoxNexusMemoryHeadroom() {
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
         val memory = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(memory)
-        val requiredBytes = store.euroLlmModel.length() + MIN_EUROLLM_EXTRA_RAM_BYTES
+        val asrBytes = when {
+            sourceLanguage == "en" && store.hasVoxNexusEnglishAsr() ->
+                listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+                    .sumOf { File(store.englishAsrDir, it).length() }
+            sourceLanguage == "ru" && store.hasWhisperRussianAsr() ->
+                listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")
+                    .sumOf { File(store.russianAsrDir, it).length() }
+            store.hasSpeechModel(sourceLanguage) ->
+                store.speechModel(sourceLanguage).walkTopDown().filter { it.isFile }.sumOf { it.length() }
+            else -> 0L
+        }
+        val requiredBytes = store.translationModel.length() + asrBytes + 256L * 1024L * 1024L
         check(!memory.lowMemory && memory.availMem >= requiredBytes) {
             val availableMb = memory.availMem / (1024L * 1024L)
             val requiredMb = requiredBytes / (1024L * 1024L)
-            "EuroLLM nebyl spuštěn kvůli ochraně VOXO: telefon má nyní ${availableMb} MB volné RAM, " +
-                "ale pro bezpečné načtení modelu potřebuje přibližně ${requiredMb} MB. " +
-                "Zavři ostatní aplikace nebo použij VoxNexus."
+            "VoxNexus nebyl spuštěn kvůli ochraně VOXO: volná RAM ${availableMb} MB, " +
+                "odhad pro překladač, ASR a rezervu ${requiredMb} MB. Zavři náročné aplikace a zkus to znovu."
         }
     }
-
     private fun processAudio() {
         var consecutiveAsrErrors = 0
         try {
@@ -271,7 +265,7 @@ class OfflineSubtitleProcessor(
 
     private fun translate(text: String) {
         if (!running.get() || text.isBlank()) return
-        val language = if (useEuroLlm) "EuroLLM" else "VoxNexus"
+        val language = "VoxNexus"
         val queuedAhead = translatorExecutor.queue.size + translatorExecutor.activeCount
         if (queuedAhead > 0) {
             onStatus("Offline: replika čeká na překlad $language (ve frontě $queuedAhead)…")
@@ -285,7 +279,7 @@ class OfflineSubtitleProcessor(
             val startedAt = System.nanoTime()
             var lastPartial = ""
             val publishPartial: (String) -> Unit = { rawPartial ->
-                val partial = contextManager.cleanOutput(rawPartial)
+                val partial = OfflineTranslationTextCleaner.cleanOutput(rawPartial)
                 if (partial.isNotBlank() && partial != lastPartial && running.get()) {
                     // Both native providers report cumulative snapshots. Ignore stale
                     // shorter snapshots so the visible caption can only grow.
@@ -298,22 +292,14 @@ class OfflineSubtitleProcessor(
             }
 
             try {
-                val translated = if (useEuroLlm) {
-                    val prompt = contextManager.buildEuroLlmPrompt(text, sourceLanguage)
-                    contextManager.cleanOutput(
-                        translateWithEuroLlm(prompt, onPartial = publishPartial)
-                    )
-                } else {
-                    val resultText = translateWithVoxNexus(text, publishPartial)
-                    contextManager.cleanOutput(resultText).ifBlank { lastPartial }
-                }
+                val resultText = translateWithVoxNexus(text, publishPartial)
+                val translated = OfflineTranslationTextCleaner.cleanOutput(resultText).ifBlank { lastPartial }
 
                 val finalText = translated.ifBlank { lastPartial }
                 check(finalText.isNotBlank()) {
                     "$language nevrátil žádný český text. Zkontroluj zvolený GGUF model a jeho jazykovou podporu."
                 }
                 if (running.get()) {
-                    contextManager.remember(text, finalText)
                     val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
                     Log.i(TAG, "$language translated ${text.length} source characters into ${finalText.length} Czech characters in ${elapsedMs}ms")
                     onSubtitle(finalText)
@@ -367,37 +353,6 @@ class OfflineSubtitleProcessor(
         }
     }
 
-    private fun translateWithEuroLlm(prompt: String, onPartial: (String) -> Unit): String {
-        val activeEngine = euroLlmEngine ?: error("EuroLLM is not loaded.")
-        val timedOut = AtomicBoolean(false)
-        val timeoutTask = translationWatchdog.schedule({
-            timedOut.set(true)
-            Log.e(TAG, "EuroLLM subtitle inference exceeded ${TRANSLATION_TIMEOUT_SECONDS}s; cancelling native generation")
-            activeEngine.cancel()
-        }, TRANSLATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-
-        try {
-            val result = activeEngine.translate(prompt, EUROLLM_MAX_OUTPUT_TOKENS) { rawPartial ->
-                val partial = contextManager.cleanOutput(rawPartial)
-                if (partial.isNotBlank() && running.get()) onPartial(partial)
-            }
-            check(!timedOut.get()) {
-                "EuroLLM překlad překročil limit ${TRANSLATION_TIMEOUT_SECONDS} sekund. Zkus kratší repliku nebo ověř model."
-            }
-            return result
-        } catch (error: Throwable) {
-            if (timedOut.get()) {
-                throw IllegalStateException(
-                    "EuroLLM překlad překročil limit ${TRANSLATION_TIMEOUT_SECONDS} sekund a byl bezpečně zastaven.",
-                    error
-                )
-            }
-            throw error
-        } finally {
-            timeoutTask.cancel(false)
-        }
-    }
-
     override fun close() {
         running.set(false)
         val activeWorker = worker
@@ -407,7 +362,6 @@ class OfflineSubtitleProcessor(
         // Request cancellation immediately, but never block Service.onStartCommand
         // or the UI thread while native inference is winding down.
         engine?.cancel()
-        euroLlmEngine?.cancel()
         audioInputWatchdogTask?.cancel(false)
         audioInputWatchdogTask = null
         translationWatchdog.shutdownNow()
@@ -446,13 +400,10 @@ class OfflineSubtitleProcessor(
             if (translationsStopped) {
                 engine?.close()
                 engine = null
-                euroLlmEngine?.close()
-                euroLlmEngine = null
             } else {
                 // Safety first; the OS reclaims remaining handles at process exit.
                 Log.e(TAG, "Native translation did not stop in time; retaining its model handles")
             }
-            contextManager.clear()
         }, "VOXO-Offline-Cleanup").apply {
             isDaemon = true
             start()
@@ -461,10 +412,8 @@ class OfflineSubtitleProcessor(
 
     companion object {
         private const val TAG = "VOXO-Offline"
-        private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
-        private const val TRANSLATION_TIMEOUT_SECONDS = 60L
+        private const val TRANSLATION_TIMEOUT_SECONDS = 20L
         private const val AUDIO_INPUT_TIMEOUT_SECONDS = 5L
-        private const val MIN_EUROLLM_EXTRA_RAM_BYTES = 320L * 1024L * 1024L
         private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
     }
 }
