@@ -53,6 +53,7 @@ class TranslationContextManager(private val enabled: Boolean) {
     fun clear() = history.clear()
 
     companion object {
+        private const val MAX_TURNS = 2
         private const val MAX_SOURCE_CHARS = 420
     }
 }
