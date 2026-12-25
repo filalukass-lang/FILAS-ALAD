@@ -13,7 +13,7 @@ class TranslationContextManagerTest {
 
         assertTrue(prompt.contains("<|im_start|>system\n<|im_end|>"))
         assertTrue(prompt.contains("<|im_start|>user"))
-        assertTrue(prompt.contains("Translate the following English source text to Czech."))
+        assertTrue(prompt.contains("Translate the following English source text to Czech:"))
         assertTrue(prompt.contains("English: I've got a surprise for you."))
         assertTrue(prompt.contains("Czech: <|im_end|>"))
         assertTrue(prompt.endsWith("<|im_start|>assistant\n"))
