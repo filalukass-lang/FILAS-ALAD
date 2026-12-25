@@ -80,9 +80,9 @@ class OfflineSubtitleProcessor(
             // with users who already imported the earlier ZIP models.
             speechEngine = when {
                 sourceLanguage == "en" && store.hasVoxNexusEnglishAsr() ->
-                    VoxNexusEnglishAsr(store.englishAsrDir)
+                    VoxNexusEnglishAsr(store.englishAsrDir, appContext.assets)
                 sourceLanguage == "ru" && store.hasWhisperRussianAsr() ->
-                    WhisperRussianAsr(store.russianAsrDir)
+                    WhisperRussianAsr(store.russianAsrDir, appContext.assets)
                 store.hasSpeechModel(sourceLanguage) -> null
                 else -> error(
                     if (sourceLanguage == "en") {
