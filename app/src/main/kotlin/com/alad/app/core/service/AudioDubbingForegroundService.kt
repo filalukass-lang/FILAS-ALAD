@@ -177,12 +177,22 @@ class AudioDubbingForegroundService : Service() {
                             Log.e(TAG, "Offline subtitle processor error", error)
                         }
                     )
-                    processor.start()
+                    try {
+                        processor.start()
+                    } catch (e: Throwable) {
+                        processor.close()
+                        DubbingSessionRepository.setConnectionStatus("Offline setup failed: ${e.message}")
+                        DubbingSessionRepository.setDubbingRunning(false)
+                        Log.e(TAG, "Offline model initialization failed", e)
+                        return@launch
+                    }
                     offlineSubtitleProcessor = processor
                     audioCaptureManager = AudioCaptureManager()
                     mediaProjection?.let { projection ->
                         audioCaptureManager?.startCapture(projection, applicationInfo.uid) { pcmData ->
-                            processor.offer(pcmData)
+                            if (!processor.offer(pcmData)) {
+                                Log.w(TAG, "Offline processing queue is full; one audio frame was dropped")
+                            }
                             val currentAmp = DubbingSessionRepository.audioAmplitude.value
                             DubbingSessionRepository.setAudioAmplitude(
                                 AudioUtils.processPcmAmplitude(pcmData, currentAmp)
