@@ -110,7 +110,7 @@ class AudioCaptureManager {
         val initialRecorder = playbackRecorder ?: microphoneRecorder ?: return false
         audioRecord = initialRecorder
         if (startedUsingMicrophone) {
-            runCatching { onCaptureStatus("Interní zvuk hry není dostupný. Používám mikrofon; přehrávej zvuk z reproduktoru telefonu.") }
+            runCatching { onCaptureStatus("Offline: interní zvuk hry není dostupný. Používám mikrofon; přehrávej zvuk z reproduktoru telefonu.") }
         } else if (enableMicrophoneFallback) {
             runCatching { onCaptureStatus("Offline: čekám na zvuk hry…") }
         }
@@ -186,13 +186,13 @@ class AudioCaptureManager {
                                             usingMicrophone = true
                                             quietChunks = 0
                                             runCatching {
-                                                onCaptureStatus("Hra neposílá zachytitelný interní zvuk. VOXO přešlo na mikrofon; použij reproduktor telefonu.")
+                                                onCaptureStatus("Offline: hra neposílá zachytitelný interní zvuk. VOXO přešlo na mikrofon; použij reproduktor telefonu.")
                                             }
                                         } else {
                                             if (micRecorder != null) releaseRecorder(micRecorder)
                                             quietChunks = 0
                                             runCatching {
-                                                onCaptureStatus("Interní zvuk hry je tichý a mikrofonní záloha se nespustila. Zkontroluj oprávnění mikrofonu.")
+                                                onCaptureStatus("Offline: interní zvuk hry je tichý a mikrofonní záloha se nespustila. Zkontroluj oprávnění mikrofonu.")
                                             }
                                         }
                                     }
@@ -206,7 +206,7 @@ class AudioCaptureManager {
                                     }
                                     if (microphoneQuietChunks >= QUIET_FALLBACK_CHUNKS && !microphoneSilenceReported) {
                                         microphoneSilenceReported = true
-                                        runCatching { onCaptureStatus("Mikrofon zatím neslyší zvuk hry. Zvyš hlasitost a přehrávej hru přes reproduktor telefonu.") }
+                                        runCatching { onCaptureStatus("Offline: mikrofon zatím neslyší zvuk hry. Zvyš hlasitost a přehrávej hru přes reproduktor telefonu.") }
                                     }
                                 }
                             }
