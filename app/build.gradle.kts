@@ -155,7 +155,7 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
 
     // sherpa-onnx runs the VoxNexus English ASR ONNX export and multilingual Whisper Base locally.
-    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
+    implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
 
     // Accompanist for Permissions (if needed)
     implementation("com.google.accompanist:accompanist-permissions:0.34.0")
