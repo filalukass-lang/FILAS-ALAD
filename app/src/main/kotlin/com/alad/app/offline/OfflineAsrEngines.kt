@@ -63,7 +63,7 @@ internal class VoxNexusEnglishAsr(modelDir: File) : OfflineAsrEngine {
         .setRule2(
             EndpointRule.builder()
                 .setMustContainNonSilence(true)
-                .setMinTrailingSilence(0.85f)
+                .setMinTrailingSilence(0.65f)
                 .setMinUtteranceLength(0.0f)
                 .build()
         )
@@ -96,10 +96,11 @@ internal class VoxNexusEnglishAsr(modelDir: File) : OfflineAsrEngine {
         while (recognizer.isReady(stream)) recognizer.decode(stream)
 
         if (recognizer.isEndpoint(stream)) {
-            // The VoxNexus model card recommends a tail flush for the final
-            // streaming chunk. Feed 1.5 s of silence before reading/resetting
-            // the endpoint so its final wordpiece is not silently discarded.
-            stream.acceptWaveform(FloatArray(SAMPLE_RATE + SAMPLE_RATE / 2), SAMPLE_RATE)
+            // Match the sherpa-onnx Android reference demo's endpoint tail flush.
+            // This lets the streaming transducer finish its last wordpieces before
+            // we read and reset the stream, without adding the full 1.5 s EOF pad
+            // on every live utterance.
+            stream.acceptWaveform(FloatArray(SAMPLE_RATE * 8 / 10), SAMPLE_RATE)
             while (recognizer.isReady(stream)) recognizer.decode(stream)
             val text = recognizer.getResult(stream).text.trim()
             recognizer.reset(stream)
