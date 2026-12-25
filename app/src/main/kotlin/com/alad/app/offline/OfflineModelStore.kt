@@ -18,6 +18,13 @@ private const val MIN_TOKEN_FILE_BYTES = 1024L
 class OfflineModelStore(context: Context) {
     private val appContext = context.applicationContext
     private val root = File(appContext.filesDir, "voxo-offline-models")
+
+    init {
+        // Remove the obsolete user-imported EuroLLM file when upgrading to the
+        // VoxNexus-only offline pipeline, reclaiming its storage automatically.
+        runCatching { File(root, "EuroLLM-1.7B-Instruct-Q4_K_M.gguf").delete() }
+    }
+
     val translationModel: File get() = File(root, "VoxNexus-MT-0.6B-Q4_0.gguf")
     val englishAsrDir: File get() = File(root, "asr-vox-nexus-en")
     val russianAsrDir: File get() = File(root, "asr-whisper-base-ru")
