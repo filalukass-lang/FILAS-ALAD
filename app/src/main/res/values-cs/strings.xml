@@ -104,7 +104,7 @@
     <string name="offline_import_translation">Importovat překladač VoxNexus Q4_0</string>
     <string name="offline_import_english">Importovat anglický hlasový model Vosk</string>
     <string name="offline_import_russian">Importovat ruský hlasový model Vosk</string>
-    <string name="offline_model_download_note">Nejprve stáhni soubory GGUF a ZIP s Vosk modely z oficiálních stránek. Modely se uloží soukromě do telefonu.</string>
+        <string name="offline_model_download_note">Nejprve stáhni překladač VoxNexus GGUF a potřebné soubory ASR English Zipformer nebo Russian Whisper. Starší ZIP modely Vosk zůstávají podporované. Modely se ukládají soukromě do telefonu.</string>
     <string name="offline_translation_imported">Model VoxNexus byl importován.</string>
     <string name="offline_translation_import_failed">Import modelu selhal: %1$s</string>
     <string name="offline_speech_imported">Model Vosk %1$s byl importován.</string>
