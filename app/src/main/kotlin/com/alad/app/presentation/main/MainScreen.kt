@@ -60,7 +60,10 @@ fun MainScreen(
     viewModel: MainViewModel,
     onNavigateToSettings: () -> Unit,
     onConnectClicked: () -> Unit,
-    onDisconnectClicked: () -> Unit
+    onDisconnectClicked: () -> Unit,
+    onImportTranslationModel: () -> Unit = {},
+    onImportEnglishSpeechModel: () -> Unit = {},
+    onImportRussianSpeechModel: () -> Unit = {}
 ) {
     val isConnected by viewModel.isConnected.collectAsState()
     val amplitude by viewModel.audioAmplitude.collectAsState()
@@ -70,6 +73,8 @@ fun MainScreen(
     val selectedVoice by viewModel.voicePersona.collectAsState()
     val selectedMode by viewModel.dubbingMode.collectAsState()
     val targetLang by viewModel.targetLang.collectAsState()
+    val sourceLang by viewModel.sourceLang.collectAsState()
+    val offlineSubtitlesEnabled by viewModel.offlineSubtitlesEnabled.collectAsState()
     val targetDialect by viewModel.targetDialect.collectAsState()
 
     val dubbingVol by viewModel.dubbingVolume.collectAsState()
@@ -552,6 +557,64 @@ fun MainScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Offline subtitles are an additional, isolated translation backend.
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    borderColor = NeonPurple,
+                    borderAlpha = 0.22f
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Offline subtitles", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(
+                                    "Local speech recognition and translation. No Gemini API or internet required.",
+                                    color = TextSecondary, fontSize = 12.sp
+                                )
+                            }
+                            Switch(
+                                checked = offlineSubtitlesEnabled,
+                                onCheckedChange = { viewModel.setOfflineSubtitlesEnabled(it) }
+                            )
+                        }
+                        if (offlineSubtitlesEnabled) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text("Source speech", color = TextSecondary, fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = sourceLang == "en",
+                                    onClick = { viewModel.updateSourceLang("en") },
+                                    label = { Text("English") }
+                                )
+                                FilterChip(
+                                    selected = sourceLang == "ru",
+                                    onClick = { viewModel.updateSourceLang("ru") },
+                                    label = { Text("Русский") }
+                                )
+                            }
+                            Text("Import models (one-time setup)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            OutlinedButton(onClick = onImportTranslationModel, modifier = Modifier.fillMaxWidth()) {
+                                Text("Import VoxNexus Q4_0 translation model")
+                            }
+                            OutlinedButton(onClick = onImportEnglishSpeechModel, modifier = Modifier.fillMaxWidth()) {
+                                Text("Import Vosk English speech model")
+                            }
+                            OutlinedButton(onClick = onImportRussianSpeechModel, modifier = Modifier.fillMaxWidth()) {
+                                Text("Import Vosk Russian speech model")
+                            }
+                            Text(
+                                "Download the GGUF and Vosk ZIP files from their official model pages first. Models are stored privately on this phone.",
+                                color = TextMuted, fontSize = 11.sp
+                            )
                         }
                     }
                 }
