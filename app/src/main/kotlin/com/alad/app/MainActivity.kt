@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.alad.app.core.locale.AppLanguageManager
 import com.alad.app.core.service.AudioDubbingForegroundService
+import com.alad.app.offline.OfflineModelStore
 import com.alad.app.data.repository.UserPreferencesRepository
 import com.alad.app.presentation.main.MainScreen
 import com.alad.app.presentation.main.MainViewModel
@@ -40,6 +41,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private lateinit var mainViewModel: MainViewModel
+    private val offlineModelStore by lazy { OfflineModelStore(applicationContext) }
+    private var speechModelLanguageToImport: String = "en"
     
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -65,6 +68,27 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val translationModelPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            runCatching { offlineModelStore.importTranslationModel(uri) }
+                .onSuccess { Toast.makeText(this@MainActivity, "VoxNexus model imported.", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, "Model import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private val speechModelPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val language = speechModelLanguageToImport
+            runCatching { offlineModelStore.importSpeechModel(uri, language) }
+                .onSuccess { Toast.makeText(this@MainActivity, "Vosk ${language.uppercase()} model imported.", Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, "Speech model import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -87,7 +111,16 @@ class MainActivity : ComponentActivity() {
                                 viewModel = mainViewModel,
                                 onNavigateToSettings = { currentScreen = "SETTINGS" },
                                 onConnectClicked = { checkPermissionsAndConnect() },
-                                onDisconnectClicked = { stopDubbingService() }
+                                onDisconnectClicked = { stopDubbingService() },
+                                onImportTranslationModel = { translationModelPicker.launch(arrayOf("*/*")) },
+                                onImportEnglishSpeechModel = {
+                                    speechModelLanguageToImport = "en"
+                                    speechModelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
+                                },
+                                onImportRussianSpeechModel = {
+                                    speechModelLanguageToImport = "ru"
+                                    speechModelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
+                                }
                             )
                         }
                         "SETTINGS" -> {
@@ -107,8 +140,10 @@ class MainActivity : ComponentActivity() {
 
     private fun checkPermissionsAndConnect() {
         lifecycleScope.launch {
+            val repository = UserPreferencesRepository(applicationContext)
+            val offlineEnabled = repository.offlineSubtitlesEnabledFlow.first()
             val apiKey = try {
-                UserPreferencesRepository(applicationContext).apiKeyFlow.first()
+                if (offlineEnabled) "" else repository.apiKeyFlow.first()
             } catch (e: Exception) {
                 Toast.makeText(
                     this@MainActivity,
@@ -118,7 +153,7 @@ class MainActivity : ComponentActivity() {
                 return@launch
             }
 
-            if (apiKey.isBlank()) {
+            if (!offlineEnabled && apiKey.isBlank()) {
                 Toast.makeText(
                     this@MainActivity,
                     getString(R.string.api_key_required),
