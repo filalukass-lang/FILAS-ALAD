@@ -91,7 +91,33 @@ android {
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
     }
+    ndkVersion = "29.0.14206865"
+    defaultConfig {
+        ndk { abiFilters += "arm64-v8a" }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
+                targets += listOf(
+                    "voxnexus_mt_jni",
+                    "ggml-cpu-android_armv8.0_1",
+                    "ggml-cpu-android_armv8.2_1",
+                    "ggml-cpu-android_armv8.2_2",
+                    "ggml-cpu-android_armv8.6_1",
+                    "ggml-cpu-android_armv9.0_1",
+                    "ggml-cpu-android_armv9.2_1",
+                    "ggml-cpu-android_armv9.2_2"
+                )
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.31.6"
+        }
+    }
     packaging {
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }

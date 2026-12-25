@@ -1,0 +1,4 @@
+-keep class com.alad.app.offline.NativeResult { *; }
+-keep class com.alad.app.offline.VoxNexusMtException { *; }
+-keep interface com.alad.app.offline.PartialListener { *; }
+-keep class com.alad.app.offline.NativeBridge { *; }
