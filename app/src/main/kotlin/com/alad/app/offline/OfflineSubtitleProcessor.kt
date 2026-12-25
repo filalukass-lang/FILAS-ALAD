@@ -290,7 +290,7 @@ class OfflineSubtitleProcessor(
             val publishPartial: (String) -> Unit = { rawPartial ->
                 val partial = OfflineTranslationTextCleaner.cleanOutput(rawPartial)
                 if (partial.isNotBlank() && partial != lastPartial && running.get()) {
-                    // Both native providers report cumulative snapshots. Ignore stale
+                    // VoxNexus reports cumulative snapshots. Ignore stale
                     // shorter snapshots so the visible caption can only grow.
                     if (lastPartial.isBlank() || partial.startsWith(lastPartial, ignoreCase = true)) {
                         lastPartial = partial
