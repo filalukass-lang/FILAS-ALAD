@@ -79,7 +79,7 @@ Java_com_alad_app_offline_EuroLlmBridge_load(
 
         llama_context_params context_params = llama_context_default_params();
         context_params.n_ctx = 2048;
-        context_params.n_batch = 1024;
+        context_params.n_batch = 1536;
         context_params.n_ubatch = 256;
         context_params.n_threads = std::max(2, std::min(4, (int) thread_count));
         context_params.n_threads_batch = context_params.n_threads;
