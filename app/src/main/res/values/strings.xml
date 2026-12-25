@@ -109,7 +109,7 @@
     <string name="offline_import_translation">Import VoxNexus Q4_0 translation model</string>
     <string name="offline_import_english">Import Vosk English speech model</string>
     <string name="offline_import_russian">Import Vosk Russian speech model</string>
-    <string name="offline_model_download_note">Download the GGUF and Vosk ZIP files from their official model pages first. Models are stored privately on this phone.</string>
+        <string name="offline_model_download_note">Download the VoxNexus GGUF translation model and the required English Zipformer or Russian Whisper ASR files first. Legacy Vosk ZIP models remain supported. Models are stored privately on this phone.</string>
     <string name="offline_translation_imported">VoxNexus model imported.</string>
     <string name="offline_translation_import_failed">Model import failed: %1$s</string>
     <string name="offline_speech_imported">Vosk %1$s model imported.</string>
