@@ -56,10 +56,10 @@ class OfflineSubtitleProcessor(
             }
         }
     )
-    // Native inference must never leave the subtitle path looking active forever.
-    // The watchdog cancels only the offline EuroLLM request; the online engine is untouched.
+    // Native inference must never leave either offline translator looking active forever.
+    // This watchdog is private to the offline pipeline; the online engine is untouched.
     private val translationWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
-        Thread(r, "VOXO-EuroLLM-Watchdog").apply { isDaemon = true }
+        Thread(r, "VOXO-Offline-Translation-Watchdog").apply { isDaemon = true }
     }
     @Volatile private var worker: Thread? = null
     @Volatile private var voskModel: Model? = null
@@ -329,9 +329,9 @@ class OfflineSubtitleProcessor(
         val timedOut = AtomicBoolean(false)
         val timeoutTask = translationWatchdog.schedule({
             timedOut.set(true)
-            Log.e(TAG, "EuroLLM subtitle inference exceeded ${EUROLLM_TIMEOUT_SECONDS}s; cancelling native generation")
+            Log.e(TAG, "EuroLLM subtitle inference exceeded ${TRANSLATION_TIMEOUT_SECONDS}s; cancelling native generation")
             activeEngine.cancel()
-        }, EUROLLM_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        }, TRANSLATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
         try {
             val result = activeEngine.translate(prompt, EUROLLM_MAX_OUTPUT_TOKENS) { rawPartial ->
@@ -339,13 +339,13 @@ class OfflineSubtitleProcessor(
                 if (partial.isNotBlank() && running.get()) onPartial(partial)
             }
             check(!timedOut.get()) {
-                "EuroLLM překlad překročil limit ${EUROLLM_TIMEOUT_SECONDS} sekund. Zkus kratší repliku nebo ověř model."
+                "EuroLLM překlad překročil limit ${TRANSLATION_TIMEOUT_SECONDS} sekund. Zkus kratší repliku nebo ověř model."
             }
             return result
         } catch (error: Throwable) {
             if (timedOut.get()) {
                 throw IllegalStateException(
-                    "EuroLLM překlad překročil limit ${EUROLLM_TIMEOUT_SECONDS} sekund a byl bezpečně zastaven.",
+                    "EuroLLM překlad překročil limit ${TRANSLATION_TIMEOUT_SECONDS} sekund a byl bezpečně zastaven.",
                     error
                 )
             }
@@ -417,7 +417,6 @@ class OfflineSubtitleProcessor(
     companion object {
         private const val TAG = "VOXO-Offline"
         private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
-        private const val EUROLLM_TIMEOUT_SECONDS = 60L
         private const val TRANSLATION_TIMEOUT_SECONDS = 60L
         private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
     }
