@@ -99,7 +99,6 @@ android {
                 arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
                 targets += listOf(
                     "voxnexus_mt_jni",
-                    "eurollm_jni",
                     "ggml-cpu-android_armv8.0_1",
                     "ggml-cpu-android_armv8.2_1",
                     "ggml-cpu-android_armv8.2_2",
