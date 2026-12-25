@@ -54,6 +54,9 @@ jobs:
           echo "VOXO_VERSION_NAME=1.2.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
           chmod +x ./gradlew
 
+      - name: Run offline pipeline unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
 
