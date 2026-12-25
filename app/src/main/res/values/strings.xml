@@ -121,7 +121,7 @@
     <string name="offline_engine_eurollm">EuroLLM · experimental</string>
     <string name="offline_context_title">Dialogue context and localization</string>
     <string name="offline_context_description">Use recent lines to preserve slang, idioms, humor and speaker style (best with EuroLLM).</string>
-    <string name="offline_import_eurollm">Import EuroLLM 1.7B Q4 GGUF</string>
+    <string name="offline_import_eurollm">Import EuroLLM-1.7B-Instruct Q4_K_M GGUF</string>
     <string name="offline_import_voxnexus_asr">Import VoxNexus English ASR (select 4 files)</string>
     <string name="offline_import_whisper_ru">Import Whisper Base Russian (select 3 files)</string>
     <string name="offline_legacy_models">Compatibility / legacy ASR models</string>
