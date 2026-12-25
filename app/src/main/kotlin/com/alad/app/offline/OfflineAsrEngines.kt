@@ -1,6 +1,5 @@
 package com.alad.app.offline
 
-import android.content.res.AssetManager
 import android.util.Log
 import java.io.Closeable
 import java.io.File
@@ -20,7 +19,7 @@ internal interface OfflineAsrEngine : Closeable {
     fun accept(pcm16: ByteArray): List<String>
 }
 
-private class SherpaOnnxRuntime(private val assetManager: AssetManager) {
+private class SherpaOnnxRuntime {
     companion object { private const val PACKAGE = "com.k2fsa.sherpa.onnx" }
 
     private fun type(name: String): Class<*> = Class.forName("$PACKAGE.$name")
@@ -104,14 +103,17 @@ private class SherpaOnnxRuntime(private val assetManager: AssetManager) {
             oneArg.isAccessible = true
             return oneArg.newInstance(config)
         }
-        val twoArgs = constructors.firstOrNull {
+        // Models imported by the user are stored as ordinary files in app-private storage.
+        // A non-null AssetManager makes sherpa-onnx resolve model paths inside APK assets,
+        // which cannot find those files. Passing null selects the documented newFromFile path.
+        val fileBased = constructors.firstOrNull {
             it.parameterCount == 2 &&
-                it.parameterTypes[0].isAssignableFrom(assetManager.javaClass) &&
+                it.parameterTypes[0].name == "android.content.res.AssetManager" &&
                 it.parameterTypes[1].isAssignableFrom(config.javaClass)
         }
-        if (twoArgs != null) {
-            twoArgs.isAccessible = true
-            return twoArgs.newInstance(assetManager, config)
+        if (fileBased != null) {
+            fileBased.isAccessible = true
+            return fileBased.newInstance(null, config)
         }
         throw IllegalStateException(
             "Unsupported sherpa-onnx Android API for $name: no compatible constructor for ${config.javaClass.simpleName}."
@@ -190,10 +192,9 @@ private class SherpaOnnxRuntime(private val assetManager: AssetManager) {
                 call(recognizer, "decode", stream)
             }
             if ((call(recognizer, "isEndpoint", stream) as? Boolean) == true) {
-                call(stream, "acceptWaveform", FloatArray(SAMPLE_RATE * 8 / 10), SAMPLE_RATE)
-                while ((call(recognizer, "isReady", stream) as? Boolean) == true) {
-                    call(recognizer, "decode", stream)
-                }
+                // isEndpoint() is already the sherpa-onnx end-of-utterance signal.
+                // Do not append artificial silence: it delays subtitles and changes the
+                // captured audio stream after the endpoint has already been reached.
                 val text = resultText(call(recognizer, "getResult", stream)).trim()
                 call(recognizer, "reset", stream)
                 return if (text.isNotBlank()) listOf(text) else emptyList()
@@ -252,14 +253,14 @@ private class SherpaOnnxRuntime(private val assetManager: AssetManager) {
     }
 }
 
-internal class VoxNexusEnglishAsr(modelDir: File, assetManager: AssetManager) : OfflineAsrEngine {
-    private val engine = SherpaOnnxRuntime(assetManager).StreamingEnglish(modelDir)
+internal class VoxNexusEnglishAsr(modelDir: File) : OfflineAsrEngine {
+    private val engine = SherpaOnnxRuntime().StreamingEnglish(modelDir)
     override fun accept(pcm16: ByteArray): List<String> = engine.accept(pcm16)
     override fun close() = engine.close()
 }
 
-internal class WhisperRussianAsr(modelDir: File, assetManager: AssetManager) : OfflineAsrEngine {
-    private val engine = SherpaOnnxRuntime(assetManager).OfflineWhisper(modelDir)
+internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
+    private val engine = SherpaOnnxRuntime().OfflineWhisper(modelDir)
     private val pendingChunks = ArrayList<FloatArray>()
     private val preRoll = ArrayDeque<FloatArray>()
     private var pendingSamples = 0
@@ -346,7 +347,7 @@ private fun rms(samples: FloatArray): Float {
 }
 
 private const val SAMPLE_RATE = 16000
-private const val SPEECH_RMS_THRESHOLD = 0.008f
+private const val SPEECH_RMS_THRESHOLD = 0.004f
 private const val TRAILING_SILENCE_SECONDS = 0.65f
 private const val MAX_SEGMENT_SECONDS = 10
 private const val PRE_ROLL_CHUNKS = 2
