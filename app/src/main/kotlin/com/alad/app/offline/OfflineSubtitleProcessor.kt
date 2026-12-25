@@ -171,6 +171,8 @@ class OfflineSubtitleProcessor(
 
     private fun translate(text: String) {
         if (!running.get() || text.isBlank()) return
+        onStatus("Offline: anglická řeč rozpoznána, překládám do češtiny…")
+        Log.d(TAG, "ASR recognized " + text.length + " characters")
         translatorExecutor.execute {
             try {
                 val translated = if (useEuroLlm) {
@@ -183,7 +185,12 @@ class OfflineSubtitleProcessor(
                 }
                 if (translated.isNotBlank() && running.get()) {
                     contextManager.remember(text, translated)
+                    Log.d(TAG, "Offline translation produced " + translated.length + " characters")
                     onSubtitle(translated)
+                    onStatus("Offline titulky aktivní")
+                } else if (running.get()) {
+                    Log.w(TAG, "Offline translation returned empty text for recognized speech")
+                    onStatus("Offline: řeč rozpoznána, ale překladač nevrátil text. Zkontroluj EuroLLM model.")
                 }
             } catch (e: Throwable) {
                 if (running.get()) {
