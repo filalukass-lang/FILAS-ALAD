@@ -109,7 +109,7 @@ Java_com_alad_app_offline_EuroLlmBridge_load(
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_alad_app_offline_EuroLlmBridge_translate(
-        JNIEnv* env, jobject, jlong handle, jstring prompt, jint max_tokens) {
+        JNIEnv* env, jobject, jlong handle, jstring prompt, jint max_tokens, jobject partial_sink) {
     auto* engine = reinterpret_cast<Engine*>(handle);
     if (!engine || !prompt) return error_to_java(env, "native handle or prompt is missing");
 
@@ -118,6 +118,19 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
     const std::string input(prompt_chars);
     env->ReleaseStringUTFChars(prompt, prompt_chars);
     if (input.empty()) return error_to_java(env, "prompt is empty");
+
+    jmethodID emit_partial = nullptr;
+    if (partial_sink) {
+        jclass sink_class = env->GetObjectClass(partial_sink);
+        if (sink_class) {
+            emit_partial = env->GetMethodID(sink_class, "emit", "(Ljava/lang/String;)V");
+            env->DeleteLocalRef(sink_class);
+            if (env->ExceptionCheck()) {
+                env->ExceptionClear();
+                emit_partial = nullptr;
+            }
+        }
+    }
 
     std::lock_guard<std::mutex> lock(engine->mutex);
     engine->cancelled.store(false, std::memory_order_relaxed);
@@ -153,6 +166,7 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
     std::string output;
+    size_t last_partial_size = 0;
     bool ok = true;
     if (!set_batch(batch, prompt_tokens.data(), tokenized)) {
         llama_sampler_free(sampler);
@@ -188,6 +202,24 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
             break;
         }
         output.append(piece, (size_t) piece_size);
+
+        // Publish only cumulative text at word/punctuation boundaries. The UI can
+        // render a growing subtitle while the native decoder completes the sentence.
+        const bool reached_word_boundary =
+            piece_size > 0 && std::string(piece, (size_t) piece_size).find_first_of(" \\t\\r\\n.,!?;:") != std::string::npos;
+        if (emit_partial && reached_word_boundary && output.size() > last_partial_size) {
+            jstring partial_text = to_java(env, output);
+            if (partial_text) {
+                env->CallVoidMethod(partial_sink, emit_partial, partial_text);
+                env->DeleteLocalRef(partial_text);
+                if (env->ExceptionCheck()) {
+                    __android_log_write(ANDROID_LOG_WARN, TAG, "Partial subtitle callback failed; continuing native inference");
+                    env->ExceptionClear();
+                } else {
+                    last_partial_size = output.size();
+                }
+            }
+        }
 
         if (!set_batch(batch, &token, 1, position)) {
             ok = false;
