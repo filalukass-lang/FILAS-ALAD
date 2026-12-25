@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) lifecycleScope.launch {
-            refreshOfflineModelStatus("Importuji a ověřuji čtyři soubory VoxNexus ASR…")
+            refreshOfflineModelStatus("Importuji a ověřuji čtyři soubory English Zipformer ASR…")
             runCatching { offlineModelStore.importVoxNexusEnglishAsr(uris) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_imported), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
