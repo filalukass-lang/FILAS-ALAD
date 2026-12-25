@@ -58,7 +58,7 @@ class OfflineSubtitleProcessor(
     )
     // Native inference must never leave the subtitle path looking active forever.
     // The watchdog cancels only the offline EuroLLM request; the online engine is untouched.
-    private val euroLlmWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
+    private val translationWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "VOXO-EuroLLM-Watchdog").apply { isDaemon = true }
     }
     @Volatile private var worker: Thread? = null
@@ -229,10 +229,16 @@ class OfflineSubtitleProcessor(
     private fun translate(text: String) {
         if (!running.get() || text.isBlank()) return
         val language = if (useEuroLlm) "EuroLLM" else "VoxNexus"
-        onStatus("Offline: $language překládá rozpoznanou repliku do češtiny…")
+        val queuedAhead = translatorExecutor.queue.size + translatorExecutor.activeCount
+        if (queuedAhead > 0) {
+            onStatus("Offline: replika čeká na překlad $language (ve frontě $queuedAhead)…")
+        } else {
+            onStatus("Offline: $language připravuje český překlad…")
+        }
         Log.d(TAG, "Queueing $language translation for ${text.length} characters")
 
         translatorExecutor.execute {
+            onStatus("Offline: $language právě překládá do češtiny…")
             val startedAt = System.nanoTime()
             var lastPartial = ""
             val publishPartial: (String) -> Unit = { rawPartial ->
@@ -255,17 +261,8 @@ class OfflineSubtitleProcessor(
                         translateWithEuroLlm(prompt, onPartial = publishPartial)
                     )
                 } else {
-                    val activeEngine = engine ?: error("VoxNexus MT is not loaded.")
-                    val result = activeEngine.translate(
-                        text,
-                        engineSourceLanguage,
-                        engineTargetLanguage,
-                        PartialListener { partial ->
-                            publishPartial(partial)
-                            true
-                        }
-                    )
-                    contextManager.cleanOutput(result.text).ifBlank { lastPartial }
+                    val resultText = translateWithVoxNexus(text, publishPartial)
+                    contextManager.cleanOutput(resultText).ifBlank { lastPartial }
                 }
 
                 val finalText = translated.ifBlank { lastPartial }
@@ -291,10 +288,46 @@ class OfflineSubtitleProcessor(
         }
     }
 
+    private fun translateWithVoxNexus(text: String, onPartial: (String) -> Unit): String {
+        val activeEngine = engine ?: error("VoxNexus MT is not loaded.")
+        val timedOut = AtomicBoolean(false)
+        val timeoutTask = translationWatchdog.schedule({
+            timedOut.set(true)
+            Log.e(TAG, "VoxNexus subtitle inference exceeded ${TRANSLATION_TIMEOUT_SECONDS}s; cancelling native generation")
+            activeEngine.cancel()
+        }, TRANSLATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+
+        try {
+            val result = activeEngine.translate(
+                text,
+                engineSourceLanguage,
+                engineTargetLanguage,
+                PartialListener { partial ->
+                    onPartial(partial)
+                    true
+                }
+            )
+            check(!timedOut.get()) {
+                "VoxNexus překlad překročil limit ${TRANSLATION_TIMEOUT_SECONDS} sekund a byl zastaven."
+            }
+            return result.text
+        } catch (error: Throwable) {
+            if (timedOut.get()) {
+                throw IllegalStateException(
+                    "VoxNexus překlad překročil limit ${TRANSLATION_TIMEOUT_SECONDS} sekund a byl bezpečně zastaven.",
+                    error
+                )
+            }
+            throw error
+        } finally {
+            timeoutTask.cancel(false)
+        }
+    }
+
     private fun translateWithEuroLlm(prompt: String, onPartial: (String) -> Unit): String {
         val activeEngine = euroLlmEngine ?: error("EuroLLM is not loaded.")
         val timedOut = AtomicBoolean(false)
-        val timeoutTask = euroLlmWatchdog.schedule({
+        val timeoutTask = translationWatchdog.schedule({
             timedOut.set(true)
             Log.e(TAG, "EuroLLM subtitle inference exceeded ${EUROLLM_TIMEOUT_SECONDS}s; cancelling native generation")
             activeEngine.cancel()
@@ -332,7 +365,7 @@ class OfflineSubtitleProcessor(
         // or the UI thread while native inference is winding down.
         engine?.cancel()
         euroLlmEngine?.cancel()
-        euroLlmWatchdog.shutdownNow()
+        translationWatchdog.shutdownNow()
         translatorExecutor.shutdownNow()
         queue.clear()
 
@@ -385,6 +418,7 @@ class OfflineSubtitleProcessor(
         private const val TAG = "VOXO-Offline"
         private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
         private const val EUROLLM_TIMEOUT_SECONDS = 60L
+        private const val TRANSLATION_TIMEOUT_SECONDS = 60L
         private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
     }
 }
