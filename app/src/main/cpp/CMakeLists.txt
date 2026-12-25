@@ -33,8 +33,3 @@ add_subdirectory(${VOXNEXUS_MT_DIR}/tools/voxnexus-mt voxnexus-mt)
 add_library(voxnexus_mt_jni SHARED voxnexus_mt_jni.cpp)
 target_link_libraries(voxnexus_mt_jni PRIVATE voxnexus-mt ggml android log)
 
-# Optional general-purpose decoder for the EuroLLM 1.7B GGUF alternative.
-# It reuses the same llama/ggml targets already built for VoxNexus; no second
-# copy of GGML is introduced into the APK.
-add_library(eurollm_jni SHARED eurollm_jni.cpp)
-target_link_libraries(eurollm_jni PRIVATE llama ggml android log)
