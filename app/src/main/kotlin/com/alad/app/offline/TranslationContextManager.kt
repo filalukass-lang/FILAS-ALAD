@@ -51,7 +51,7 @@ class TranslationContextManager(private val enabled: Boolean) {
             $context
 
             $languageName: $source
-            Czech:<|im_end|>
+            Czech: <|im_end|>
             <|im_start|>assistant
         """.trimIndent()
     }
