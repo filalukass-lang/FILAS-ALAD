@@ -26,6 +26,7 @@ class OfflineSubtitleProcessor(
     private val onSubtitle: (String) -> Unit,
     private val onStatus: (String) -> Unit,
     private val onError: (Throwable) -> Unit,
+    private val onPartialSubtitle: (String) -> Unit = {},
     private val translationEngine: String = "VOXNEXUS",
     contextEnabled: Boolean = true
 ) : Closeable {
@@ -186,7 +187,11 @@ class OfflineSubtitleProcessor(
             try {
                 val translated = if (useEuroLlm) {
                     val prompt = contextManager.buildEuroLlmPrompt(text, sourceLanguage)
-                    contextManager.cleanOutput(translateWithEuroLlm(prompt))
+                    contextManager.cleanOutput(
+                        translateWithEuroLlm(prompt) { partial ->
+                            if (running.get()) onPartialSubtitle(partial)
+                        }
+                    )
                 } else {
                     val raw = engine?.translate(text, engineSourceLanguage, engineTargetLanguage)?.text.orEmpty()
                     contextManager.cleanOutput(raw)
@@ -209,7 +214,7 @@ class OfflineSubtitleProcessor(
         }
     }
 
-    private fun translateWithEuroLlm(prompt: String): String {
+    private fun translateWithEuroLlm(prompt: String, onPartial: (String) -> Unit): String {
         val activeEngine = euroLlmEngine ?: error("EuroLLM is not loaded.")
         val timedOut = AtomicBoolean(false)
         val timeoutTask = euroLlmWatchdog.schedule({
@@ -219,7 +224,10 @@ class OfflineSubtitleProcessor(
         }, EUROLLM_TIMEOUT_SECONDS, TimeUnit.SECONDS)
 
         try {
-            val result = activeEngine.translate(prompt, EUROLLM_MAX_OUTPUT_TOKENS)
+            val result = activeEngine.translate(prompt, EUROLLM_MAX_OUTPUT_TOKENS) { rawPartial ->
+                val partial = contextManager.cleanOutput(rawPartial)
+                if (partial.isNotBlank() && running.get()) onPartial(partial)
+            }
             check(!timedOut.get()) {
                 "EuroLLM překlad překročil limit ${EUROLLM_TIMEOUT_SECONDS} sekund. Zkus kratší repliku nebo ověř model."
             }
