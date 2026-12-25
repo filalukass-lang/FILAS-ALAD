@@ -126,4 +126,5 @@
     <string name="offline_asr_imported">Offline hlasový model byl importován.</string>
     <string name="offline_asr_import_failed">Import hlasového modelu selhal: %1$s</string>
 
+    <string name="offline_model_status_loading">Kontroluji nainstalované offline modely…</string>
 </resources>
