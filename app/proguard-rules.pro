@@ -2,5 +2,3 @@
 -keep class com.alad.app.offline.VoxNexusMtException { *; }
 -keep interface com.alad.app.offline.PartialListener { *; }
 -keep class com.alad.app.offline.NativeBridge { *; }
--keep class com.alad.app.offline.EuroLlmBridge { *; }
--keep class com.alad.app.offline.EuroLlmPartialSink { *; }
