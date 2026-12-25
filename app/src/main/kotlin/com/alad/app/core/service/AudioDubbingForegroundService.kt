@@ -195,15 +195,24 @@ class AudioDubbingForegroundService : Service() {
                     offlineSubtitleProcessor = processor
                     audioCaptureManager = AudioCaptureManager()
                     val captureStarted = mediaProjection?.let { projection ->
-                        audioCaptureManager?.startCapture(projection, applicationInfo.uid) { pcmData ->
-                            if (!processor.offer(pcmData)) {
-                                Log.w(TAG, "Offline processing queue is full; one audio frame was dropped")
+                        audioCaptureManager?.startCapture(
+                            mediaProjection = projection,
+                            appUid = applicationInfo.uid,
+                            onAudioData = { pcmData ->
+                                if (!processor.offer(pcmData)) {
+                                    Log.w(TAG, "Offline processing queue is full; one audio frame was dropped")
+                                }
+                                val currentAmp = DubbingSessionRepository.audioAmplitude.value
+                                DubbingSessionRepository.setAudioAmplitude(
+                                    AudioUtils.processPcmAmplitude(pcmData, currentAmp)
+                                )
+                            },
+                            enableMicrophoneFallback = true,
+                            onCaptureStatus = { status ->
+                                DubbingSessionRepository.setConnectionStatus(status)
+                                Log.i(TAG, status)
                             }
-                            val currentAmp = DubbingSessionRepository.audioAmplitude.value
-                            DubbingSessionRepository.setAudioAmplitude(
-                                AudioUtils.processPcmAmplitude(pcmData, currentAmp)
-                            )
-                        } ?: false
+                        ) ?: false
                     } ?: false
 
                     if (!captureStarted) {
@@ -220,7 +229,7 @@ class AudioDubbingForegroundService : Service() {
                     }
 
                     DubbingSessionRepository.setConnectionStatus(
-                        "Offline subtitles active — offline voice dubbing is not included in this mode yet"
+                        "Offline subtitles active — waiting for English speech"
                     )
                     return@launch
                 }
