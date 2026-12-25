@@ -92,9 +92,11 @@ class OfflineSubtitleProcessor(
         check(store.hasTranslationModel()) {
             "Import the VoxNexus Q4_0 translation model first."
         }
+        onStatus("Offline: kontroluji dostupnou paměť telefonu…")
         ensureVoxNexusMemoryHeadroom()
 
         try {
+            onStatus("Offline: načítám rozpoznávání řeči ${sourceLanguage.uppercase()}…")
             // Prefer the new recognition models. Keep Vosk available for compatibility
             // with users who already imported the earlier ZIP models.
             speechEngine = when {
@@ -118,6 +120,7 @@ class OfflineSubtitleProcessor(
                 recognizer = Recognizer(voskModel, 16000.0f)
             }
 
+            onStatus("Offline: rozpoznávání připraveno, načítám VoxNexus MT…")
             engine = VoxNexusEngine.open(
                 appContext.applicationInfo.nativeLibraryDir,
                 store.translationModel.absolutePath
@@ -127,6 +130,7 @@ class OfflineSubtitleProcessor(
                 "The imported VoxNexus model is missing the required language pair " +
                     "$engineSourceLanguage → $engineTargetLanguage. Model languages: ${languages.joinToString()}"
             }
+            onStatus("Offline: VoxNexus MT připraven, spouštím živé titulky…")
         } catch (e: Throwable) {
             speechEngine?.close()
             speechEngine = null
@@ -195,6 +199,9 @@ class OfflineSubtitleProcessor(
             else -> 0L
         }
         val requiredBytes = store.translationModel.length() + asrBytes + 256L * 1024L * 1024L
+        Log.i(TAG, "VoxNexus preflight: available=${memory.availMem / (1024L * 1024L)} MiB, " +
+            "model=${store.translationModel.length() / (1024L * 1024L)} MiB, " +
+            "ASR=${asrBytes / (1024L * 1024L)} MiB, lowMemory=${memory.lowMemory}")
         check(!memory.lowMemory && memory.availMem >= requiredBytes) {
             val availableMb = memory.availMem / (1024L * 1024L)
             val requiredMb = requiredBytes / (1024L * 1024L)
