@@ -16,11 +16,11 @@ class TranslationContextManagerTest {
         assertTrue(prompt.contains("Translate the following English source text to Czech."))
         assertTrue(prompt.contains("English: I've got a surprise for you."))
         assertTrue(prompt.contains("Czech: <|im_end|>"))
-        assertTrue(prompt.endsWith("<|im_start|>assistant"))
+        assertTrue(prompt.endsWith("<|im_start|>assistant\n"))
     }
 
     @Test
-    fun keepsOnlyTheFourMostRecentDialogueTurns() {
+    fun keepsOnlyTheTwoMostRecentDialogueTurns() {
         val manager = TranslationContextManager(enabled = true)
         for (index in 1..5) {
             manager.remember("source-$index", "český překlad $index")
@@ -29,8 +29,8 @@ class TranslationContextManagerTest {
         val prompt = manager.buildEuroLlmPrompt("new line", "en")
 
         assertFalse(prompt.contains("source-1"))
-        assertTrue(prompt.contains("source-2"))
-        assertTrue(prompt.contains("source-3"))
+        assertFalse(prompt.contains("source-2"))
+        assertFalse(prompt.contains("source-3"))
         assertTrue(prompt.contains("source-4"))
         assertTrue(prompt.contains("source-5"))
         assertTrue(prompt.contains("new line"))
