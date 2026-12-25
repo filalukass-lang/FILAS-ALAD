@@ -172,13 +172,12 @@ class AudioDubbingForegroundService : Service() {
                         sourceLanguage = sourceLang,
                         targetLanguage = targetLang,
                         onSubtitle = { translated ->
-                            DubbingSessionRepository.appendSubtitleText(translated)
-                            DubbingSessionRepository.onTurnComplete()
+                            DubbingSessionRepository.updateOfflineSubtitleText(translated, isFinal = true)
                         },
                         onPartialSubtitle = { partial ->
-                            // EuroLLM streams cumulative, word-boundary-safe text.
-                            // Do not complete the subtitle turn until final generation returns.
-                            DubbingSessionRepository.appendSubtitleText(partial)
+                            // Both offline translators emit cumulative snapshots. Replace
+                            // the visible offline turn instead of appending duplicate fragments.
+                            DubbingSessionRepository.updateOfflineSubtitleText(partial, isFinal = false)
                         },
                         onStatus = { status -> DubbingSessionRepository.setConnectionStatus(status) },
                         onError = { error ->
