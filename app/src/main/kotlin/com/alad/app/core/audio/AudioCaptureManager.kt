@@ -101,10 +101,13 @@ class AudioCaptureManager {
         if (isRecording) return true
 
         val playbackRecorder = createRecorder(mediaProjection, appUid, useMicrophone = false)
-        val startedUsingMicrophone = playbackRecorder == null && enableMicrophoneFallback
-        val initialRecorder = playbackRecorder
-            ?: if (enableMicrophoneFallback) createRecorder(mediaProjection, appUid, useMicrophone = true) else null
-            ?: return false
+        val microphoneRecorder = if (playbackRecorder == null && enableMicrophoneFallback) {
+            createRecorder(mediaProjection, appUid, useMicrophone = true)
+        } else {
+            null
+        }
+        val startedUsingMicrophone = playbackRecorder == null && microphoneRecorder != null
+        val initialRecorder = playbackRecorder ?: microphoneRecorder ?: return false
         audioRecord = initialRecorder
         if (startedUsingMicrophone) {
             runCatching { onCaptureStatus("Interní zvuk hry není dostupný. Používám mikrofon; přehrávej zvuk z reproduktoru telefonu.") }
