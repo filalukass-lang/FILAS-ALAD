@@ -71,7 +71,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshOfflineModelStatus(message: String? = null) {
-        if (message != null) offlineModelStatus = message
+        if (message != null) {
+            offlineModelStatus = message
+            return
+        }
         lifecycleScope.launch {
             val report = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 offlineModelStore.statusReport()
