@@ -30,7 +30,7 @@ class TranslationContextManager(private val enabled: Boolean) {
         // Keep only a tiny, recent context window. Long prompts are expensive on
         // mobile CPU and do not help a single subtitle enough to justify the delay.
         val context = if (enabled && history.isNotEmpty()) {
-            history.takeLast(MAX_TURNS).joinToString("\n") {
+            history.toList().takeLast(MAX_TURNS).joinToString("\n") {
                 "Previous: ${it.source.take(MAX_CONTEXT_CHARS)}\nCzech: ${it.czech.take(MAX_CONTEXT_CHARS)}"
             } + "\n"
         } else {
