@@ -9,7 +9,7 @@ import org.vosk.Model
 import org.vosk.Recognizer
 import java.io.Closeable
 import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -29,19 +29,39 @@ class OfflineSubtitleProcessor(
     private val store = OfflineModelStore(appContext)
     private val queue = ArrayBlockingQueue<ByteArray>(40)
     private val running = AtomicBoolean(false)
-    private val translatorExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true }
-    }
+    // Bound pending translations so slow native inference cannot grow memory indefinitely.
+    private val translatorExecutor = ThreadPoolExecutor(
+        1, 1, 0L, TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue<Runnable>(6),
+        { r -> Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true } },
+        { task, executor ->
+            if (!executor.isShutdown) {
+                executor.queue.poll()
+                Log.w(TAG, "Translation backlog full; dropped the oldest pending sentence")
+                executor.execute(task)
+            }
+        }
+    )
     @Volatile private var worker: Thread? = null
     @Volatile private var voskModel: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var engine: VoxNexusEngine? = null
+    @Volatile private var engineSourceLanguage = ""
+    @Volatile private var engineTargetLanguage = ""
 
     fun start() {
         require(sourceLanguage == "en" || sourceLanguage == "ru") {
             "Offline speech recognition currently supports English and Russian."
         }
         require(targetLanguage == "cs") { "VoxNexus offline subtitles are currently configured for Czech output." }
+        // VoxNexus does NOT use ISO-639-1 codes ("en", "cs"). Its API requires
+        // FLORES codes; passing short codes makes every translation fail.
+        engineSourceLanguage = when (sourceLanguage) {
+            "en" -> "eng_Latn"
+            "ru" -> "rus_Cyrl"
+            else -> error("Unsupported offline source language: $sourceLanguage")
+        }
+        engineTargetLanguage = "ces_Latn"
         check(store.hasSpeechModel(sourceLanguage)) { "Import the Vosk ${sourceLanguage.uppercase()} speech model first." }
         check(store.hasTranslationModel()) { "Import the VoxNexus Q4_0 translation model first." }
 
@@ -51,8 +71,9 @@ class OfflineSubtitleProcessor(
             recognizer = Recognizer(voskModel, 16000.0f)
             engine = VoxNexusEngine.open(appContext.applicationInfo.nativeLibraryDir, store.translationModel.absolutePath)
             val languages = engine!!.languages
-            check(sourceLanguage in languages && targetLanguage in languages) {
-                "The imported VoxNexus model does not expose the required $sourceLanguage → $targetLanguage direction."
+            check(engineSourceLanguage in languages && engineTargetLanguage in languages) {
+                "The imported VoxNexus model is missing the required language pair " +
+                    "$engineSourceLanguage → $engineTargetLanguage. Model languages: ${languages.joinToString()}"
             }
         } catch (e: Throwable) {
             recognizer?.close()
@@ -99,7 +120,7 @@ class OfflineSubtitleProcessor(
     private fun translate(text: String) {
         translatorExecutor.execute {
             try {
-                val result = engine?.translate(text, sourceLanguage, targetLanguage)
+                val result = engine?.translate(text, engineSourceLanguage, engineTargetLanguage)
                 val translated = result?.text?.trim().orEmpty()
                 if (translated.isNotBlank() && running.get()) onSubtitle(translated)
             } catch (e: Throwable) {
