@@ -273,6 +273,12 @@ Java_com_alad_app_offline_NativeBridge_init(JNIEnv * env, jclass, jstring lib_di
         voxnexus_mt_params params = voxnexus_mt_default_params();
         params.n_threads       = n_threads;
         params.n_threads_batch = n_threads_batch;
+        // The default library limits (512 in / 512 out) are designed for batch
+        // translation. Live game subtitles are short utterances; 128 input tokens
+        // and 96 output tokens reduce KV/context memory and prevent long, rambling
+        // generations on mobile while retaining enough room for a full spoken line.
+        params.max_input_tokens  = 128;
+        params.max_output_tokens = 96;
 
         voxnexus_mt_context * ctx = nullptr;
         const voxnexus_mt_status status = voxnexus_mt_init(path.c_str(), &params, &ctx);
