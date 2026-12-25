@@ -57,12 +57,12 @@ class OfflineSubtitleProcessor(
                     }
                 } else {
                     Log.e(TAG, "Translation queue rejected a sentence")
-                    onStatus("Offline: fronta překladů je plná. Zkrať prodlevu nebo zvol rychlejší překladač.")
+                    onStatus("Offline: fronta překladů je plná. Zkus kratší repliku nebo chvíli počkej.")
                 }
             }
         }
     )
-    // Native inference must never leave either offline translator looking active forever.
+    // Native inference must never leave the offline translator looking active forever.
     // This watchdog is private to the offline pipeline; the online engine is untouched.
     private val translationWatchdog = Executors.newSingleThreadScheduledExecutor { r ->
         Thread(r, "VOXO-Offline-Translation-Watchdog").apply { isDaemon = true }
@@ -201,6 +201,7 @@ class OfflineSubtitleProcessor(
                 "odhad pro překladač, ASR a rezervu ${requiredMb} MB. Zavři náročné aplikace a zkus to znovu."
         }
     }
+
     private fun processAudio() {
         var consecutiveAsrErrors = 0
         try {
