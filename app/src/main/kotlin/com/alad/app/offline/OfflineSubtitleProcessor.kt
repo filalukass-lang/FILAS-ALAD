@@ -86,7 +86,7 @@ class OfflineSubtitleProcessor(
                 store.hasSpeechModel(sourceLanguage) -> null
                 else -> error(
                     if (sourceLanguage == "en") {
-                        "Import VoxNexus ASR English (encoder, decoder, joiner and tokens) or the legacy Vosk English ZIP."
+                        "Import English Zipformer ASR (encoder, decoder, joiner and tokens) or the legacy Vosk English ZIP."
                     } else {
                         "Import Whisper Base Russian (encoder, decoder and tokens) or the legacy Vosk Russian ZIP."
                     }
