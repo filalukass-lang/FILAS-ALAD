@@ -10,6 +10,11 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
+private const val MIN_VOXNEXUS_TRANSLATION_BYTES = 300L * 1024L * 1024L
+private const val MIN_EUROLLM_BYTES = 500L * 1024L * 1024L
+private const val MIN_ONNX_MODEL_FILE_BYTES = 64L * 1024L
+private const val MIN_TOKEN_FILE_BYTES = 1024L
+
 /** Private, user-imported offline model storage. No model is bundled or downloaded by VOXO. */
 class OfflineModelStore(context: Context) {
     private val appContext = context.applicationContext
@@ -21,17 +26,28 @@ class OfflineModelStore(context: Context) {
 
     fun speechModel(language: String): File = File(root, "vosk-$language")
 
-    fun hasTranslationModel(): Boolean = translationModel.isFile && translationModel.length() > 1024L * 1024L
-    fun hasEuroLlmModel(): Boolean = euroLlmModel.isFile && euroLlmModel.length() > 500L * 1024L * 1024L
+    fun hasTranslationModel(): Boolean =
+        translationModel.isFile && translationModel.length() >= MIN_VOXNEXUS_TRANSLATION_BYTES
+
+    fun hasEuroLlmModel(): Boolean =
+        euroLlmModel.isFile && euroLlmModel.length() >= MIN_EUROLLM_BYTES
+
+    private fun isUsableAsrFile(file: File): Boolean {
+        val minimumBytes = if (file.extension.equals("onnx", ignoreCase = true)) {
+            MIN_ONNX_MODEL_FILE_BYTES
+        } else {
+            MIN_TOKEN_FILE_BYTES
+        }
+        return file.isFile && file.length() >= minimumBytes
+    }
+
     fun hasVoxNexusEnglishAsr(): Boolean =
-        File(englishAsrDir, "encoder.onnx").isFile &&
-            File(englishAsrDir, "decoder.onnx").isFile &&
-            File(englishAsrDir, "joiner.onnx").isFile &&
-            File(englishAsrDir, "tokens.txt").isFile
+        listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+            .all { isUsableAsrFile(File(englishAsrDir, it)) }
+
     fun hasWhisperRussianAsr(): Boolean =
-        File(russianAsrDir, "base-encoder.int8.onnx").isFile &&
-            File(russianAsrDir, "base-decoder.int8.onnx").isFile &&
-            File(russianAsrDir, "base-tokens.txt").isFile
+        listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")
+            .all { isUsableAsrFile(File(russianAsrDir, it)) }
 
     fun hasSpeechModel(language: String): Boolean =
         language in setOf("en", "ru") && File(speechModel(language), "conf/model.conf").isFile
@@ -70,7 +86,7 @@ class OfflineModelStore(context: Context) {
             describe("Russian Whisper Base", hasWhisperRussianAsr(), ruFiles),
             describe("Legacy Vosk EN", hasSpeechModel("en"), voskEn),
             describe("Legacy Vosk RU", hasSpeechModel("ru"), voskRu)
-        ).joinToString("\\n")
+        ).joinToString("\n")
     }
 
     suspend fun importTranslationModel(uri: Uri): File = withContext(Dispatchers.IO) {
@@ -79,7 +95,9 @@ class OfflineModelStore(context: Context) {
         appContext.contentResolver.openInputStream(uri)?.use { input ->
             FileOutputStream(temp).use { output -> input.copyTo(output, 1024 * 1024) }
         } ?: error("The selected model file cannot be opened.")
-        require(temp.length() > 100L * 1024L * 1024L) { "The GGUF model file is unexpectedly small." }
+        require(temp.length() >= MIN_VOXNEXUS_TRANSLATION_BYTES) {
+            "The VoxNexus Q4_0 model is incomplete or too small (expected at least 300 MiB)."
+        }
         temp.inputStream().use { input ->
             val magic = ByteArray(4)
             require(input.read(magic) == 4 && magic.contentEquals(byteArrayOf(0x47, 0x47, 0x55, 0x46))) {
@@ -95,7 +113,7 @@ class OfflineModelStore(context: Context) {
 
 
     suspend fun importEuroLlmModel(uri: Uri): File = withContext(Dispatchers.IO) {
-        importGguf(uri, euroLlmModel, 500L * 1024L * 1024L)
+        importGguf(uri, euroLlmModel, MIN_EUROLLM_BYTES)
     }
 
     /**
@@ -155,18 +173,47 @@ class OfflineModelStore(context: Context) {
                 appContext.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(output).use { stream -> input.copyTo(stream, 1024 * 1024) }
                 } ?: error("Cannot read model file $name.")
-                require(output.length() > 100L) { "Model file $name is empty." }
+                val minimumBytes = if (name.endsWith(".onnx", ignoreCase = true)) {
+                    MIN_ONNX_MODEL_FILE_BYTES
+                } else {
+                    MIN_TOKEN_FILE_BYTES
+                }
+                require(output.length() >= minimumBytes) {
+                    "Model file $name is incomplete or unexpectedly small."
+                }
                 imported += name
             }
             val missing = requiredFiles - imported
             require(missing.isEmpty()) { "Missing model files: ${missing.joinToString()}" }
-            destination.deleteRecursively()
-            check(staging.renameTo(destination)) { "Could not finish installing the ASR model." }
+            installStagedDirectory(staging, destination)
             destination
         } catch (e: Exception) {
             staging.deleteRecursively()
             throw e
         }
+    }
+
+    /**
+     * Replace an installed ASR directory only after every new file has passed validation.
+     * If the final rename fails, restore the previous working model.
+     */
+    private fun installStagedDirectory(staging: File, destination: File) {
+        val backup = File(root, "${destination.name}.previous")
+        backup.deleteRecursively()
+        if (destination.exists()) {
+            check(destination.renameTo(backup)) {
+                "Could not protect the currently installed ASR model."
+            }
+        }
+        if (!staging.renameTo(destination)) {
+            if (backup.exists()) {
+                check(backup.renameTo(destination)) {
+                    "New model installation failed; the previous model remains in ${backup.name}."
+                }
+            }
+            error("Could not finish installing the ASR model.")
+        }
+        backup.deleteRecursively()
     }
 
     suspend fun importSpeechModel(uri: Uri, language: String): File = withContext(Dispatchers.IO) {
