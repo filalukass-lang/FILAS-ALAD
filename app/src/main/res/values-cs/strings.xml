@@ -117,7 +117,7 @@
     <string name="offline_context_title">Kontext dialogu a přirozený překlad</string>
     <string name="offline_context_description">Využije předchozí repliky pro slang, idiomy, humor a styl postavy (nejlépe s EuroLLM).</string>
     <string name="offline_import_eurollm">Importovat EuroLLM 1.7B Q4 GGUF</string>
-    <string name="offline_import_voxnexus_asr">Importovat anglický VoxNexus ASR (vyber 4 soubory)</string>
+    <string name="offline_import_voxnexus_asr">Importovat anglický Zipformer ASR (vyber 4 soubory)</string>
     <string name="offline_import_whisper_ru">Importovat ruský Whisper Base (vyber 3 soubory)</string>
     <string name="offline_legacy_models">Kompatibilní / starší hlasové modely</string>
     <string name="offline_import_legacy_vosk_en">Importovat starší anglický Vosk ZIP</string>
