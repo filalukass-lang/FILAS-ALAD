@@ -31,15 +31,21 @@ bool should_abort_inference(void* user_data) {
     return engine->cancelled.load(std::memory_order_relaxed);
 }
 
-void set_batch(llama_batch_ext* batch, const llama_token* tokens, int32_t count) {
+bool set_batch(llama_batch_ext* batch, const llama_token* tokens, int32_t count, llama_pos start_position = 0) {
+    if (!batch || !tokens || count <= 0) return false;
     llama_batch_ext_clear(batch);
     for (int32_t i = 0; i < count; ++i) {
         const int32_t index = llama_batch_ext_add_token(batch, 0, tokens[i]);
-        if (index < 0) return;
-        const llama_pos position = i;
+        if (index < 0) return false;
+        const llama_pos position = start_position + i;
         llama_batch_ext_set_pos(batch, index, &position);
     }
     llama_batch_ext_set_output_logits(batch, count - 1, true);
+    return true;
+}
+
+jstring error_to_java(JNIEnv* env, const std::string& code) {
+    return to_java(env, "[[VOXO_EUROLLM_ERROR:" + code + "]]");
 }
 
 jstring to_java(JNIEnv* env, const std::string& value) {
@@ -103,54 +109,72 @@ extern "C" JNIEXPORT jstring JNICALL
 Java_com_alad_app_offline_EuroLlmBridge_translate(
         JNIEnv* env, jobject, jlong handle, jstring prompt, jint max_tokens) {
     auto* engine = reinterpret_cast<Engine*>(handle);
-    if (!engine || !prompt) return to_java(env, "");
+    if (!engine || !prompt) return error_to_java(env, "native handle or prompt is missing");
 
     const char* prompt_chars = env->GetStringUTFChars(prompt, nullptr);
-    if (!prompt_chars) return nullptr;
+    if (!prompt_chars) return error_to_java(env, "could not read prompt from Java");
     const std::string input(prompt_chars);
     env->ReleaseStringUTFChars(prompt, prompt_chars);
-    if (input.empty()) return to_java(env, "");
+    if (input.empty()) return error_to_java(env, "prompt is empty");
 
     std::lock_guard<std::mutex> lock(engine->mutex);
     engine->cancelled.store(false, std::memory_order_relaxed);
+
+    // Every subtitle is a separate translation request. Clear the decoder's KV
+    // memory before replaying tokens from position zero; otherwise old utterances
+    // occupy the cache and later requests can fail with "no KV slot" or condition
+    // generation on unrelated prior tokens.
+    llama_memory_clear(llama_get_memory(engine->context), true);
+
     const int32_t needed = -llama_tokenize(
         engine->vocab, input.c_str(), (int32_t) input.size(), nullptr, 0, true, true);
     if (needed <= 0 || needed > 1400) {
         __android_log_print(ANDROID_LOG_WARN, TAG, "Prompt token count rejected: %d", needed);
-        return to_java(env, "");
+        return error_to_java(env, "tokenized prompt length is invalid: " + std::to_string(needed));
     }
 
     std::vector<llama_token> prompt_tokens((size_t) needed);
     const int32_t tokenized = llama_tokenize(
         engine->vocab, input.c_str(), (int32_t) input.size(),
         prompt_tokens.data(), (int32_t) prompt_tokens.size(), true, true);
-    if (tokenized < 0) return to_java(env, "");
+    if (tokenized < 0) return error_to_java(env, "prompt tokenization failed: " + std::to_string(tokenized));
 
     llama_batch_ext* batch = llama_batch_ext_init(engine->context);
-    if (!batch) return to_java(env, "");
+    if (!batch) return error_to_java(env, "could not allocate llama batch");
 
     llama_sampler_chain_params sampler_params = llama_sampler_chain_default_params();
     llama_sampler* sampler = llama_sampler_chain_init(sampler_params);
     if (!sampler) {
         llama_batch_ext_free(batch);
-        return to_java(env, "");
+        return error_to_java(env, "could not allocate greedy sampler");
     }
     llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
 
     std::string output;
     bool ok = true;
-    set_batch(batch, prompt_tokens.data(), tokenized);
+    if (!set_batch(batch, prompt_tokens.data(), tokenized)) {
+        llama_sampler_free(sampler);
+        llama_batch_ext_free(batch);
+        return error_to_java(env, "could not prepare prompt batch");
+    }
     int32_t n_tokens = tokenized;
     int32_t position = 0;
-    const int32_t limit = std::max(16, std::min(220, (int) max_tokens));
+    const int32_t context_limit = (int32_t) llama_n_ctx(engine->context);
+    const int32_t available_tokens = std::max(1, context_limit - tokenized - 1);
+    const int32_t limit = std::max(1, std::min({220, (int) max_tokens, available_tokens}));
+    int32_t first_process_status = 0;
+    int32_t first_sampled_token = -1;
 
     for (int32_t generated = 0; generated < limit; ++generated) {
-        if (llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) {
+        const int32_t process_status = llama_process(engine->context, LLAMA_PROCESS_TYPE_DECODE, batch);
+        if (process_status != 0) {
+            first_process_status = process_status;
             ok = false;
             break;
         }
         position += n_tokens;
         const llama_token token = llama_sampler_sample(sampler, engine->context, -1);
+        if (generated == 0) first_sampled_token = (int32_t) token;
         if (llama_vocab_is_eog(engine->vocab, token)) break;
 
         char piece[1024];
@@ -158,27 +182,31 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
             engine->vocab, token, piece, (int32_t) sizeof(piece), 0, true);
         if (piece_size < 0 || piece_size >= (int32_t) sizeof(piece)) {
             ok = false;
+            first_process_status = piece_size;
             break;
         }
         output.append(piece, (size_t) piece_size);
 
-        llama_batch_ext_clear(batch);
-        const int32_t index = llama_batch_ext_add_token(batch, 0, token);
-        if (index < 0) {
+        if (!set_batch(batch, &token, 1, position)) {
             ok = false;
+            first_process_status = -9001;
             break;
         }
-        const llama_pos next_position = position;
-        llama_batch_ext_set_pos(batch, index, &next_position);
-        llama_batch_ext_set_output_logits(batch, index, true);
         n_tokens = 1;
     }
 
     llama_sampler_free(sampler);
     llama_batch_ext_free(batch);
     if (!ok) {
-        __android_log_write(ANDROID_LOG_WARN, TAG, "EuroLLM inference failed");
-        return to_java(env, "");
+        const std::string code = "inference failed, llama_process/piece status=" + std::to_string(first_process_status);
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", code.c_str());
+        return error_to_java(env, code);
+    }
+    if (output.empty()) {
+        const std::string code = "model emitted EOS before any text (first token=" +
+            std::to_string(first_sampled_token) + "). Check that the selected file is EuroLLM-1.7B-Instruct Q4_K_M.";
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "%s", code.c_str());
+        return error_to_java(env, code);
     }
     return to_java(env, output);
 }
