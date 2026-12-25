@@ -49,9 +49,13 @@ class OfflineSubtitleProcessor(
         { task, executor ->
             if (!executor.isShutdown) {
                 val dropped = executor.queue.poll()
-                if (dropped != null && executor.queue.offer(task)) {
-                    Log.w(TAG, "Translation backlog full; dropped the oldest pending sentence")
-                    onStatus("Offline: překladač nestíhá, přeskočil starší repliku a zpracovává novější.")
+                if (executor.queue.offer(task)) {
+                    if (dropped != null) {
+                        Log.w(TAG, "Translation backlog full; dropped the oldest pending sentence")
+                        onStatus("Offline: překladač nestíhá, přeskočil starší repliku a zpracovává novější.")
+                    } else {
+                        Log.d(TAG, "Translation queue slot became available during rejection handling; kept the new sentence")
+                    }
                 } else {
                     Log.e(TAG, "Translation queue rejected a sentence")
                     onStatus("Offline: fronta překladů je plná. Zkrať prodlevu nebo zvol rychlejší překladač.")
