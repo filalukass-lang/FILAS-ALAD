@@ -179,7 +179,7 @@ class AudioDubbingForegroundService : Service() {
                             }
                         },
                         onPartialSubtitle = { partial ->
-                            // Both offline translators emit cumulative snapshots. Replace
+                            // VoxNexus emits cumulative snapshots. Replace
                             // the visible offline turn instead of appending duplicate fragments.
                             offlineMainHandler.post {
                                 DubbingSessionRepository.updateOfflineSubtitleText(partial, isFinal = false)
@@ -210,26 +210,35 @@ class AudioDubbingForegroundService : Service() {
                     }
                     offlineSubtitleProcessor = processor
                     audioCaptureManager = AudioCaptureManager()
-                    val captureStarted = mediaProjection?.let { projection ->
-                        audioCaptureManager?.startCapture(
-                            mediaProjection = projection,
-                            appUid = applicationInfo.uid,
-                            onAudioData = { pcmData ->
-                                if (!processor.offer(pcmData)) {
-                                    Log.w(TAG, "Offline processing queue is full; one audio frame was dropped")
+                    var captureStartError: Throwable? = null
+                    val captureStarted = try {
+                        mediaProjection?.let { projection ->
+                            audioCaptureManager?.startCapture(
+                                mediaProjection = projection,
+                                appUid = applicationInfo.uid,
+                                onAudioData = { pcmData ->
+                                    if (!processor.offer(pcmData)) {
+                                        Log.w(TAG, "Offline processing queue is full; one audio frame was dropped")
+                                    }
+                                    val currentAmp = DubbingSessionRepository.audioAmplitude.value
+                                    DubbingSessionRepository.setAudioAmplitude(
+                                        AudioUtils.processPcmAmplitude(pcmData, currentAmp)
+                                    )
+                                },
+                                enableMicrophoneFallback = true,
+                                onCaptureStatus = { status ->
+                                    offlineMainHandler.post {
+                                        DubbingSessionRepository.setConnectionStatus(status)
+                                    }
+                                    Log.i(TAG, status)
                                 }
-                                val currentAmp = DubbingSessionRepository.audioAmplitude.value
-                                DubbingSessionRepository.setAudioAmplitude(
-                                    AudioUtils.processPcmAmplitude(pcmData, currentAmp)
-                                )
-                            },
-                            enableMicrophoneFallback = true,
-                            onCaptureStatus = { status ->
-                                DubbingSessionRepository.setConnectionStatus(status)
-                                Log.i(TAG, status)
-                            }
-                        ) ?: false
-                    } ?: false
+                            ) ?: false
+                        } ?: false
+                    } catch (error: Throwable) {
+                        captureStartError = error
+                        Log.e(TAG, "Offline audio capture initialization failed", error)
+                        false
+                    }
 
                     if (!captureStarted) {
                         processor.close()
@@ -238,14 +247,15 @@ class AudioDubbingForegroundService : Service() {
                         audioCaptureManager = null
                         DubbingSessionRepository.setDubbingRunning(false)
                         DubbingSessionRepository.setConnectionStatus(
-                            "Offline audio capture could not start. Check screen-capture permission and Android audio-capture support."
+                            captureStartError?.let { "Offline audio capture failed: ${it.message}" }
+                                ?: "Offline audio capture could not start. Check screen-capture permission and Android audio-capture support."
                         )
                         Log.e(TAG, "Offline AudioRecord failed to initialize; no audio can reach ASR")
                         return@launch
                     }
 
                     DubbingSessionRepository.setConnectionStatus(
-                        "Offline subtitles active — waiting for English speech"
+                        "Offline VoxNexus active — waiting for ${sourceLang.uppercase()} speech"
                     )
                     return@launch
                 }
