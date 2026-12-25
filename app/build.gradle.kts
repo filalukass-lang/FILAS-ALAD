@@ -146,8 +146,12 @@ dependencies {
     // DataStore (Standard Preferences)
     implementation("androidx.datastore:datastore-preferences:1.0.0")
 
-    // OkHttp for WebSocket
+    // OkHttp for the existing online WebSocket path (unchanged).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // Offline speech recognition. Vosk consumes the existing 16 kHz mono PCM capture.
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
 
     // Accompanist for Permissions (if needed)
     implementation("com.google.accompanist:accompanist-permissions:0.34.0")
