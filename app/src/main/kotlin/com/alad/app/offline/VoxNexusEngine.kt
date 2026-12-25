@@ -47,6 +47,6 @@ class VoxNexusEngine private constructor(private val handle: Long) : AutoCloseab
         val cpuVariant: String get() = NativeBridge.cpuVariant()
 
         fun open(nativeLibraryDir: String, modelPath: String): VoxNexusEngine =
-            VoxNexusEngine(NativeBridge.init(nativeLibraryDir, modelPath, 0, 0))
+            VoxNexusEngine(NativeBridge.init(nativeLibraryDir, modelPath, 3, 2))
     }
 }
