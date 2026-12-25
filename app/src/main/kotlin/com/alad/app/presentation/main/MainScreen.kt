@@ -575,9 +575,9 @@ fun MainScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Offline subtitles", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text(stringResource(R.string.offline_subtitles_title), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text(
-                                    "Local speech recognition and translation. No Gemini API or internet required.",
+                                    stringResource(R.string.offline_subtitles_description),
                                     color = TextSecondary, fontSize = 12.sp
                                 )
                             }
@@ -588,7 +588,7 @@ fun MainScreen(
                         }
                         if (offlineSubtitlesEnabled) {
                             Spacer(modifier = Modifier.height(10.dp))
-                            Text("Source speech", color = TextSecondary, fontSize = 12.sp)
+                            Text(stringResource(R.string.offline_source_speech), color = TextSecondary, fontSize = 12.sp)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 FilterChip(
                                     selected = sourceLang == "en",
@@ -601,18 +601,18 @@ fun MainScreen(
                                     label = { Text("Русский") }
                                 )
                             }
-                            Text("Import models (one-time setup)", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(stringResource(R.string.offline_import_models), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             OutlinedButton(onClick = onImportTranslationModel, modifier = Modifier.fillMaxWidth()) {
-                                Text("Import VoxNexus Q4_0 translation model")
+                                Text(stringResource(R.string.offline_import_translation))
                             }
                             OutlinedButton(onClick = onImportEnglishSpeechModel, modifier = Modifier.fillMaxWidth()) {
-                                Text("Import Vosk English speech model")
+                                Text(stringResource(R.string.offline_import_english))
                             }
                             OutlinedButton(onClick = onImportRussianSpeechModel, modifier = Modifier.fillMaxWidth()) {
-                                Text("Import Vosk Russian speech model")
+                                Text(stringResource(R.string.offline_import_russian))
                             }
                             Text(
-                                "Download the GGUF and Vosk ZIP files from their official model pages first. Models are stored privately on this phone.",
+                                stringResource(R.string.offline_model_download_note),
                                 color = TextMuted, fontSize = 11.sp
                             )
                         }
