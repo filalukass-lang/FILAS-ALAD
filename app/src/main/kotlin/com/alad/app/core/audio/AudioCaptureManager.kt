@@ -94,9 +94,9 @@ class AudioCaptureManager {
     fun startCapture(
         mediaProjection: MediaProjection,
         appUid: Int,
-        onAudioData: (ByteArray) -> Unit,
         enableMicrophoneFallback: Boolean = false,
-        onCaptureStatus: (String) -> Unit = {}
+        onCaptureStatus: (String) -> Unit = {},
+        onAudioData: (ByteArray) -> Unit
     ): Boolean {
         if (isRecording) return true
 
