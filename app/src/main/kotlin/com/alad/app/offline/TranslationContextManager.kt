@@ -32,27 +32,26 @@ class TranslationContextManager(private val enabled: Boolean) {
         } else {
             "(No previous dialogue context.)"
         }
+        // Follow EuroLLM-1.7B-Instruct's documented ChatML translation pattern:
+        // an empty system turn, one explicit translation instruction in the user turn,
+        // then the source/target labels and an open assistant turn.
+        // Keep localization constraints in the task instruction, not a separate
+        // natural-language system persona, to stay close to the model's training format.
         return """
             <|im_start|>system
-            You are VOXO, an expert professional Czech subtitle localizer for games, films and live dialogue.
-            Translate meaning, not word order. Write natural spoken Czech as a native Czech speaker would say it.
-            Preserve the speaker's personality, register, emotion, humor, sarcasm, irony, idioms, slang and profanity.
-            Do not sanitize strong language. Do not invent details, explain the translation, add quotation marks,
-            or translate names and established game terminology inconsistently. Keep gender, number and grammatical
-            agreement consistent with the dialogue context. If a phrase is ambiguous, use the previous dialogue
-            to infer its intended meaning. Return only the Czech translation of the NEW utterance.
             <|im_end|>
             <|im_start|>user
-            Source language: $languageName
-            Target language: natural conversational Czech
+            Translate the following $languageName source text to Czech.
+            Produce a natural, conversational Czech subtitle, not a literal word-for-word translation.
+            Preserve the meaning, speaker's tone, emotion, humor, sarcasm, idioms, slang and profanity.
+            Do not sanitize strong language, invent details, explain the translation or add quotation marks.
+            Keep names and established game terminology consistent. Return only the Czech translation.
 
-            Previous dialogue for context only (do not translate it again):
+            Previous dialogue context (use only to understand references; do not translate again):
             $context
 
-            Translate only this new utterance:
             $languageName: $source
-            Czech:
-            <|im_end|>
+            Czech:<|im_end|>
             <|im_start|>assistant
         """.trimIndent()
     }
