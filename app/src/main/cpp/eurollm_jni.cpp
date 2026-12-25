@@ -206,7 +206,7 @@ Java_com_alad_app_offline_EuroLlmBridge_translate(
         // Publish only cumulative text at word/punctuation boundaries. The UI can
         // render a growing subtitle while the native decoder completes the sentence.
         const bool reached_word_boundary =
-            piece_size > 0 && std::string(piece, (size_t) piece_size).find_first_of(" \\t\\r\\n.,!?;:") != std::string::npos;
+            piece_size > 0 && std::string(piece, (size_t) piece_size).find_first_of(" \t\r\n.,!?;:") != std::string::npos;
         if (emit_partial && reached_word_boundary && output.size() > last_partial_size) {
             jstring partial_text = to_java(env, output);
             if (partial_text) {
