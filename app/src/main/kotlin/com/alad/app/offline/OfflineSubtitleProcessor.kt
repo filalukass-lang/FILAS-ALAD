@@ -1,5 +1,6 @@
 package com.alad.app.offline
 
+import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
 import org.json.JSONObject
@@ -44,7 +45,7 @@ class OfflineSubtitleProcessor(
     // Bound pending translations so slow native inference cannot grow memory indefinitely.
     private val translatorExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(12),
+        ArrayBlockingQueue<Runnable>(2),
         { r -> Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true } },
         { task, executor ->
             if (!executor.isShutdown) {
@@ -123,10 +124,11 @@ class OfflineSubtitleProcessor(
             }
 
             if (useEuroLlm) {
+                ensureEuroLlmMemoryHeadroom()
                 euroLlmEngine = EuroLlmEngine.open(
                     appContext.applicationInfo.nativeLibraryDir,
                     store.euroLlmModel.absolutePath,
-                    threadCount = 3
+                    threadCount = 2
                 )
             } else {
                 engine = VoxNexusEngine.open(
@@ -182,6 +184,27 @@ class OfflineSubtitleProcessor(
             }
         }
         return accepted
+    }
+
+    /**
+     * EuroLLM is a 1.7B native model. On a phone that is simultaneously running a game
+     * and ASR, attempting to map/load it with low available RAM can trigger Android's
+     * low-memory killer and terminate the whole process before Kotlin can catch anything.
+     * Refuse the load early with a readable status instead of risking a process death.
+     */
+    private fun ensureEuroLlmMemoryHeadroom() {
+        val manager = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val requiredBytes = store.euroLlmModel.length() + MIN_EUROLLM_EXTRA_RAM_BYTES
+        check(!memory.lowMemory && memory.availMem >= requiredBytes) {
+            val availableMb = memory.availMem / (1024L * 1024L)
+            val requiredMb = requiredBytes / (1024L * 1024L)
+            "EuroLLM nebyl spuštěn kvůli ochraně VOXO: telefon má nyní ${availableMb} MB volné RAM, " +
+                "ale pro bezpečné načtení modelu potřebuje přibližně ${requiredMb} MB. " +
+                "Zavři ostatní aplikace nebo použij VoxNexus."
+        }
     }
 
     private fun processAudio() {
@@ -441,6 +464,7 @@ class OfflineSubtitleProcessor(
         private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
         private const val TRANSLATION_TIMEOUT_SECONDS = 60L
         private const val AUDIO_INPUT_TIMEOUT_SECONDS = 5L
+        private const val MIN_EUROLLM_EXTRA_RAM_BYTES = 320L * 1024L * 1024L
         private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
     }
 }
