@@ -165,6 +165,7 @@ class OfflineSubtitleProcessor(
     }
 
     private fun processAudio() {
+        var consecutiveAsrErrors = 0
         try {
             while (running.get() || queue.isNotEmpty()) {
                 val frame = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
@@ -179,24 +180,37 @@ class OfflineSubtitleProcessor(
                     )
                 }
 
-                val selectedAsr = speechEngine
-                if (selectedAsr != null) {
-                    val recognized = selectedAsr.accept(frame)
-                    recognized.forEach { text ->
-                        val cleaned = text.trim()
-                        if (cleaned.isNotBlank()) {
-                            Log.i(TAG, "ASR recognized ${cleaned.length} characters: ${cleaned.take(100)}")
-                            translate(cleaned)
+                try {
+                    val selectedAsr = speechEngine
+                    if (selectedAsr != null) {
+                        val recognized = selectedAsr.accept(frame)
+                        recognized.forEach { text ->
+                            val cleaned = text.trim()
+                            if (cleaned.isNotBlank()) {
+                                Log.i(TAG, "ASR recognized ${cleaned.length} characters: ${cleaned.take(100)}")
+                                translate(cleaned)
+                            }
+                        }
+                    } else {
+                        val asr = recognizer ?: break
+                        if (asr.acceptWaveForm(frame, frame.size)) {
+                            val text = JSONObject(asr.result).optString("text").trim()
+                            if (text.isNotBlank()) {
+                                Log.i(TAG, "Vosk ASR recognized ${text.length} characters")
+                                translate(text)
+                            }
                         }
                     }
-                } else {
-                    val asr = recognizer ?: break
-                    if (asr.acceptWaveForm(frame, frame.size)) {
-                        val text = JSONObject(asr.result).optString("text").trim()
-                        if (text.isNotBlank()) {
-                            Log.i(TAG, "Vosk ASR recognized ${text.length} characters")
-                            translate(text)
-                        }
+                    consecutiveAsrErrors = 0
+                } catch (frameError: Throwable) {
+                    consecutiveAsrErrors++
+                    Log.e(TAG, "Offline ASR failed on audio frame (consecutive error $consecutiveAsrErrors)", frameError)
+                    onStatus("Offline: chyba rozpoznávání řeči ($consecutiveAsrErrors/5). Zpracování se pokouší obnovit…")
+                    if (consecutiveAsrErrors >= MAX_CONSECUTIVE_ASR_ERRORS) {
+                        throw IllegalStateException(
+                            "Offline ASR selhalo ${MAX_CONSECUTIVE_ASR_ERRORS}× po sobě: ${frameError.message}",
+                            frameError
+                        )
                     }
                 }
             }
@@ -371,5 +385,6 @@ class OfflineSubtitleProcessor(
         private const val TAG = "VOXO-Offline"
         private const val EUROLLM_MAX_OUTPUT_TOKENS = 64
         private const val EUROLLM_TIMEOUT_SECONDS = 60L
+        private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
     }
 }
