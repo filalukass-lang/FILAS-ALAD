@@ -21,6 +21,9 @@ object DubbingSessionRepository {
     private var sourceSubtitleClearJob: Job? = null
     private var isNewTurn = true
     private var isNewSourceTurn = true
+    // Offline engines publish cumulative snapshots while decoding. Keep their turn
+    // lifecycle separate from the online append/delta path so partials never duplicate.
+    private var offlineSubtitleTurnActive = false
 
     private const val SUBTITLE_CLEAR_BASE_MS = 2_500L
     private const val SUBTITLE_CLEAR_PER_CHARACTER_MS = 20L
@@ -215,7 +218,11 @@ object DubbingSessionRepository {
         }
     }
 
-    private fun updateFloatingSubtitlePages(updatedTurnText: String, startsNewTurn: Boolean) {
+    private fun updateFloatingSubtitlePages(
+        updatedTurnText: String,
+        startsNewTurn: Boolean,
+        advancePages: Boolean = true
+    ) {
         val previousPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
         if (startsNewTurn) {
             floatingSubtitlePageJob?.cancel()
@@ -245,9 +252,46 @@ object DubbingSessionRepository {
         val currentPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
         publishFloatingSubtitlePage()
 
-        // New chunks may add future pages without changing the page currently
-        // being read. Do not restart its timer unless the visible text changed.
-        if (startsNewTurn || currentPage != previousPage || floatingSubtitlePageJob?.isActive != true) {
+        // During offline generation keep the current page visible while the model
+        // is still producing the cumulative snapshot. Start the page timer only
+        // after the recognizer/translator completes the utterance.
+        if (!advancePages) {
+            floatingSubtitlePageJob?.cancel()
+            floatingSubtitlePageJob = null
+        } else if (startsNewTurn || currentPage != previousPage || floatingSubtitlePageJob?.isActive != true) {
+            scheduleFloatingSubtitleAdvance()
+        }
+    }
+
+    /**
+     * Replaces the current offline subtitle with a cumulative model snapshot.
+     * Partial output is held on screen while the engine is still generating; the
+     * final callback starts the normal timed page advance/clear behavior.
+     */
+    fun updateOfflineSubtitleText(cumulativeText: String, isFinal: Boolean) {
+        val text = cumulativeText.trim()
+        if (text.isEmpty()) return
+
+        val startsNewTurn = !offlineSubtitleTurnActive
+        if (startsNewTurn) {
+            offlineSubtitleTurnActive = true
+            translatedSubtitleClearJob?.cancel()
+            translatedSubtitleClearJob = null
+            isNewTurn = false
+        }
+
+        _liveSubtitleText.value = if (text.length > 180) {
+            val spaceIndex = text.indexOf(' ', text.length - 130)
+            if (spaceIndex != -1) text.substring(spaceIndex + 1) else text.takeLast(130)
+        } else {
+            text
+        }
+        updateFloatingSubtitlePages(text, startsNewTurn, advancePages = false)
+
+        if (isFinal) {
+            offlineSubtitleTurnActive = false
+            isNewTurn = true
+            scheduleTranslatedSubtitleClear()
             scheduleFloatingSubtitleAdvance()
         }
     }
@@ -340,6 +384,7 @@ object DubbingSessionRepository {
         _liveSourceSubtitleText.value = ""
         isNewTurn = true
         isNewSourceTurn = true
+        offlineSubtitleTurnActive = false
     }
 
     /**
