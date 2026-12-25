@@ -23,7 +23,9 @@ class OfflineSubtitleProcessor(
     private val targetLanguage: String,
     private val onSubtitle: (String) -> Unit,
     private val onStatus: (String) -> Unit,
-    private val onError: (Throwable) -> Unit
+    private val onError: (Throwable) -> Unit,
+    private val translationEngine: String = "VOXNEXUS",
+    contextEnabled: Boolean = true
 ) : Closeable {
     private val appContext = context.applicationContext
     private val store = OfflineModelStore(appContext)
@@ -46,8 +48,12 @@ class OfflineSubtitleProcessor(
     @Volatile private var voskModel: Model? = null
     @Volatile private var recognizer: Recognizer? = null
     @Volatile private var engine: VoxNexusEngine? = null
+    @Volatile private var euroLlmEngine: EuroLlmEngine? = null
+    @Volatile private var speechEngine: OfflineAsrEngine? = null
     @Volatile private var engineSourceLanguage = ""
     @Volatile private var engineTargetLanguage = ""
+    private val contextManager = TranslationContextManager(contextEnabled)
+    private val useEuroLlm = translationEngine.equals("EUROLLM", ignoreCase = true)
 
     fun start() {
         require(sourceLanguage == "en" || sourceLanguage == "ru") {
@@ -62,26 +68,64 @@ class OfflineSubtitleProcessor(
             else -> error("Unsupported offline source language: $sourceLanguage")
         }
         engineTargetLanguage = "ces_Latn"
-        check(store.hasSpeechModel(sourceLanguage)) { "Import the Vosk ${sourceLanguage.uppercase()} speech model first." }
-        check(store.hasTranslationModel()) { "Import the VoxNexus Q4_0 translation model first." }
+        if (useEuroLlm) {
+            check(store.hasEuroLlmModel()) { "Import the EuroLLM 1.7B Q4 GGUF model first." }
+        } else {
+            check(store.hasTranslationModel()) { "Import the VoxNexus Q4_0 translation model first." }
+        }
 
         try {
-            LibVosk.setLogLevel(LogLevel.WARNINGS)
-            voskModel = Model(store.speechModel(sourceLanguage).absolutePath)
-            recognizer = Recognizer(voskModel, 16000.0f)
-            engine = VoxNexusEngine.open(appContext.applicationInfo.nativeLibraryDir, store.translationModel.absolutePath)
-            val languages = engine!!.languages
-            check(engineSourceLanguage in languages && engineTargetLanguage in languages) {
-                "The imported VoxNexus model is missing the required language pair " +
-                    "$engineSourceLanguage → $engineTargetLanguage. Model languages: ${languages.joinToString()}"
+            // Prefer the new recognition models. Keep Vosk available for compatibility
+            // with users who already imported the earlier ZIP models.
+            speechEngine = when {
+                sourceLanguage == "en" && store.hasVoxNexusEnglishAsr() ->
+                    VoxNexusEnglishAsr(store.englishAsrDir)
+                sourceLanguage == "ru" && store.hasWhisperRussianAsr() ->
+                    WhisperRussianAsr(store.russianAsrDir)
+                store.hasSpeechModel(sourceLanguage) -> null
+                else -> error(
+                    if (sourceLanguage == "en") {
+                        "Import VoxNexus ASR English (encoder, decoder, joiner and tokens) or the legacy Vosk English ZIP."
+                    } else {
+                        "Import Whisper Base Russian (encoder, decoder and tokens) or the legacy Vosk Russian ZIP."
+                    }
+                )
+            }
+
+            if (speechEngine == null) {
+                LibVosk.setLogLevel(LogLevel.WARNINGS)
+                voskModel = Model(store.speechModel(sourceLanguage).absolutePath)
+                recognizer = Recognizer(voskModel, 16000.0f)
+            }
+
+            if (useEuroLlm) {
+                euroLlmEngine = EuroLlmEngine.open(
+                    appContext.applicationInfo.nativeLibraryDir,
+                    store.euroLlmModel.absolutePath,
+                    threadCount = 3
+                )
+            } else {
+                engine = VoxNexusEngine.open(
+                    appContext.applicationInfo.nativeLibraryDir,
+                    store.translationModel.absolutePath
+                )
+                val languages = engine!!.languages
+                check(engineSourceLanguage in languages && engineTargetLanguage in languages) {
+                    "The imported VoxNexus model is missing the required language pair " +
+                        "$engineSourceLanguage → $engineTargetLanguage. Model languages: ${languages.joinToString()}"
+                }
             }
         } catch (e: Throwable) {
+            speechEngine?.close()
+            speechEngine = null
             recognizer?.close()
             recognizer = null
             voskModel?.close()
             voskModel = null
             engine?.close()
             engine = null
+            euroLlmEngine?.close()
+            euroLlmEngine = null
             throw e
         }
         running.set(true)
@@ -99,10 +143,17 @@ class OfflineSubtitleProcessor(
         try {
             while (running.get() || queue.isNotEmpty()) {
                 val frame = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
-                val asr = recognizer ?: break
-                if (asr.acceptWaveForm(frame, frame.size)) {
-                    val text = JSONObject(asr.result).optString("text").trim()
-                    if (text.isNotBlank()) translate(text)
+                val selectedAsr = speechEngine
+                if (selectedAsr != null) {
+                    selectedAsr.accept(frame).forEach { text ->
+                        if (text.isNotBlank()) translate(text)
+                    }
+                } else {
+                    val asr = recognizer ?: break
+                    if (asr.acceptWaveForm(frame, frame.size)) {
+                        val text = JSONObject(asr.result).optString("text").trim()
+                        if (text.isNotBlank()) translate(text)
+                    }
                 }
             }
             val finalText = recognizer?.finalResult?.let { JSONObject(it).optString("text").trim() }.orEmpty()
@@ -120,9 +171,18 @@ class OfflineSubtitleProcessor(
     private fun translate(text: String) {
         translatorExecutor.execute {
             try {
-                val result = engine?.translate(text, engineSourceLanguage, engineTargetLanguage)
-                val translated = result?.text?.trim().orEmpty()
-                if (translated.isNotBlank() && running.get()) onSubtitle(translated)
+                val translated = if (useEuroLlm) {
+                    val prompt = contextManager.buildEuroLlmPrompt(text, sourceLanguage)
+                    val raw = euroLlmEngine?.translate(prompt).orEmpty()
+                    contextManager.cleanOutput(raw)
+                } else {
+                    val raw = engine?.translate(text, engineSourceLanguage, engineTargetLanguage)?.text.orEmpty()
+                    contextManager.cleanOutput(raw)
+                }
+                if (translated.isNotBlank() && running.get()) {
+                    contextManager.remember(text, translated)
+                    onSubtitle(translated)
+                }
             } catch (e: Throwable) {
                 if (running.get()) {
                     Log.e(TAG, "Offline translation failed", e)
@@ -141,12 +201,17 @@ class OfflineSubtitleProcessor(
         engine?.cancel()
         translatorExecutor.shutdownNow()
         translatorExecutor.awaitTermination(1500, TimeUnit.MILLISECONDS)
+        speechEngine?.close()
+        speechEngine = null
         recognizer?.close()
         recognizer = null
         voskModel?.close()
         voskModel = null
         engine?.close()
         engine = null
+        euroLlmEngine?.close()
+        euroLlmEngine = null
+        contextManager.clear()
         queue.clear()
     }
 
