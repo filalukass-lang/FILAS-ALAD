@@ -63,7 +63,10 @@ fun MainScreen(
     onDisconnectClicked: () -> Unit,
     onImportTranslationModel: () -> Unit = {},
     onImportEnglishSpeechModel: () -> Unit = {},
-    onImportRussianSpeechModel: () -> Unit = {}
+    onImportRussianSpeechModel: () -> Unit = {},
+    onImportEuroLlmModel: () -> Unit = {},
+    onImportVoxNexusEnglishAsr: () -> Unit = {},
+    onImportWhisperRussianAsr: () -> Unit = {}
 ) {
     val isConnected by viewModel.isConnected.collectAsState()
     val amplitude by viewModel.audioAmplitude.collectAsState()
@@ -75,6 +78,8 @@ fun MainScreen(
     val targetLang by viewModel.targetLang.collectAsState()
     val sourceLang by viewModel.sourceLang.collectAsState()
     val offlineSubtitlesEnabled by viewModel.offlineSubtitlesEnabled.collectAsState()
+    val offlineMtEngine by viewModel.offlineMtEngine.collectAsState()
+    val offlineContextEnabled by viewModel.offlineContextEnabled.collectAsState()
     val targetDialect by viewModel.targetDialect.collectAsState()
 
     val dubbingVol by viewModel.dubbingVolume.collectAsState()
@@ -601,15 +606,53 @@ fun MainScreen(
                                     label = { Text("Русский") }
                                 )
                             }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(stringResource(R.string.offline_translation_engine), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = offlineMtEngine == "VOXNEXUS",
+                                    onClick = { viewModel.setOfflineMtEngine("VOXNEXUS") },
+                                    label = { Text(stringResource(R.string.offline_engine_voxnexus)) }
+                                )
+                                FilterChip(
+                                    selected = offlineMtEngine == "EUROLLM",
+                                    onClick = { viewModel.setOfflineMtEngine("EUROLLM") },
+                                    label = { Text(stringResource(R.string.offline_engine_eurollm)) }
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.offline_context_title), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    Text(stringResource(R.string.offline_context_description), color = TextMuted, fontSize = 11.sp)
+                                }
+                                Switch(
+                                    checked = offlineContextEnabled,
+                                    onCheckedChange = { viewModel.setOfflineContextEnabled(it) }
+                                )
+                            }
                             Text(stringResource(R.string.offline_import_models), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                             OutlinedButton(onClick = onImportTranslationModel, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.offline_import_translation))
                             }
+                            OutlinedButton(onClick = onImportEuroLlmModel, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.offline_import_eurollm))
+                            }
+                            OutlinedButton(onClick = onImportVoxNexusEnglishAsr, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.offline_import_voxnexus_asr))
+                            }
+                            OutlinedButton(onClick = onImportWhisperRussianAsr, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.offline_import_whisper_ru))
+                            }
+                            Text(stringResource(R.string.offline_legacy_models), color = TextSecondary, fontWeight = FontWeight.Medium, fontSize = 11.sp)
                             OutlinedButton(onClick = onImportEnglishSpeechModel, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_english))
+                                Text(stringResource(R.string.offline_import_legacy_vosk_en))
                             }
                             OutlinedButton(onClick = onImportRussianSpeechModel, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_russian))
+                                Text(stringResource(R.string.offline_import_legacy_vosk_ru))
                             }
                             Text(
                                 stringResource(R.string.offline_model_download_note),
