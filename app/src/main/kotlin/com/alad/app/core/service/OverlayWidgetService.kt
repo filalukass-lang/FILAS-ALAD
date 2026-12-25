@@ -440,6 +440,7 @@ fun FloatingCinemaSubtitles(
 ) {
     val overlayVisible by DubbingSessionRepository.isSubtitleOverlayVisible.collectAsState()
     val dubbingRunning by DubbingSessionRepository.isDubbingRunning.collectAsState()
+    val connectionStatus by DubbingSessionRepository.connectionStatus.collectAsState()
 
     // The Window remains attached for instant re-show, but its hidden content
     // releases live text collectors to avoid invisible Compose work.
@@ -536,6 +537,21 @@ fun FloatingCinemaSubtitles(
                         modifier = Modifier.size(13.dp)
                     )
                 }
+            }
+
+            // In offline mode, show a compact diagnostic while no Czech caption is
+            // available yet. Online overlay presentation remains unchanged.
+            if (liveSubtitleText.isEmpty() && connectionStatus.startsWith("Offline", ignoreCase = true)) {
+                Text(
+                    text = connectionStatus,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().padding(top = 3.dp)
+                )
             }
 
             if (showDualSubtitles && liveSourceSubtitleText.isNotEmpty()) {
