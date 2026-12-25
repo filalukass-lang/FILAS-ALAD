@@ -73,8 +73,8 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri != null) lifecycleScope.launch {
             runCatching { offlineModelStore.importTranslationModel(uri) }
-                .onSuccess { Toast.makeText(this@MainActivity, "VoxNexus model imported.", Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(this@MainActivity, "Model import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_imported), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
         }
     }
 
@@ -84,8 +84,8 @@ class MainActivity : ComponentActivity() {
         if (uri != null) lifecycleScope.launch {
             val language = speechModelLanguageToImport
             runCatching { offlineModelStore.importSpeechModel(uri, language) }
-                .onSuccess { Toast.makeText(this@MainActivity, "Vosk ${language.uppercase()} model imported.", Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(this@MainActivity, "Speech model import failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_speech_imported, language.uppercase()), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_speech_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
         }
     }
 
