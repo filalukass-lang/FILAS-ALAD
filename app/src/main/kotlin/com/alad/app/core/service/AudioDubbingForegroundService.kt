@@ -175,6 +175,11 @@ class AudioDubbingForegroundService : Service() {
                             DubbingSessionRepository.appendSubtitleText(translated)
                             DubbingSessionRepository.onTurnComplete()
                         },
+                        onPartialSubtitle = { partial ->
+                            // EuroLLM streams cumulative, word-boundary-safe text.
+                            // Do not complete the subtitle turn until final generation returns.
+                            DubbingSessionRepository.appendSubtitleText(partial)
+                        },
                         onStatus = { status -> DubbingSessionRepository.setConnectionStatus(status) },
                         onError = { error ->
                             DubbingSessionRepository.setConnectionStatus("Offline error: ${error.message}")
