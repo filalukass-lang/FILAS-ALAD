@@ -99,6 +99,7 @@ android {
                 arguments += listOf("-DCMAKE_BUILD_TYPE=Release", "-DANDROID_STL=c++_shared")
                 targets += listOf(
                     "voxnexus_mt_jni",
+                    "eurollm_jni",
                     "ggml-cpu-android_armv8.0_1",
                     "ggml-cpu-android_armv8.2_1",
                     "ggml-cpu-android_armv8.2_2",
@@ -149,9 +150,12 @@ dependencies {
     // OkHttp for the existing online WebSocket path (unchanged).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Offline speech recognition. Vosk consumes the existing 16 kHz mono PCM capture.
+    // Legacy Vosk remains as a compatibility fallback for previously imported models.
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
+
+    // sherpa-onnx runs the VoxNexus English ASR ONNX export and multilingual Whisper Base locally.
+    implementation("com.github.k2-fsa:sherpa-onnx:v2.0.4")
 
     // Accompanist for Permissions (if needed)
     implementation("com.google.accompanist:accompanist-permissions:0.34.0")
