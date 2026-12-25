@@ -89,6 +89,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val euroLlmModelPicker = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            runCatching { offlineModelStore.importEuroLlmModel(uri) }
+                .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_eurollm_imported), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private val voxNexusAsrPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) lifecycleScope.launch {
+            runCatching { offlineModelStore.importVoxNexusEnglishAsr(uris) }
+                .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_imported), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private val whisperRussianAsrPicker = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) lifecycleScope.launch {
+            runCatching { offlineModelStore.importWhisperRussianAsr(uris) }
+                .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_imported), Toast.LENGTH_LONG).show() }
+                .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         
@@ -120,7 +150,10 @@ class MainActivity : ComponentActivity() {
                                 onImportRussianSpeechModel = {
                                     speechModelLanguageToImport = "ru"
                                     speechModelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
-                                }
+                                },
+                                onImportEuroLlmModel = { euroLlmModelPicker.launch(arrayOf("*/*")) },
+                                onImportVoxNexusEnglishAsr = { voxNexusAsrPicker.launch(arrayOf("*/*")) },
+                                onImportWhisperRussianAsr = { whisperRussianAsrPicker.launch(arrayOf("*/*")) }
                             )
                         }
                         "SETTINGS" -> {
