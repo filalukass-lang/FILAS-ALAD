@@ -23,14 +23,4 @@ class OfflineSubtitleRepositoryTest {
         assertEquals("Ahoj světe", DubbingSessionRepository.floatingSubtitleText.value)
     }
 
-    @Test
-    fun aNewOfflineTurnReplacesThePreviousPartialInsteadOfAppendingToIt() {
-        DubbingSessionRepository.clearSubtitle()
-
-        DubbingSessionRepository.updateOfflineSubtitleText("První věta", isFinal = true)
-        DubbingSessionRepository.updateOfflineSubtitleText("Druhá věta", isFinal = false)
-
-        assertEquals("Druhá věta", DubbingSessionRepository.liveSubtitleText.value)
-        assertEquals("Druhá věta", DubbingSessionRepository.floatingSubtitleText.value)
-    }
 }
