@@ -26,6 +26,8 @@ class UserPreferencesRepository(private val context: Context) {
         val DUBBING_MODE = stringPreferencesKey("dubbing_mode")
         val SHOW_DUAL_SUBTITLES = booleanPreferencesKey("show_dual_subtitles")
         val OFFLINE_SUBTITLES_ENABLED = booleanPreferencesKey("offline_subtitles_enabled")
+        val OFFLINE_MT_ENGINE = stringPreferencesKey("offline_mt_engine")
+        val OFFLINE_CONTEXT_ENABLED = booleanPreferencesKey("offline_context_enabled")
 
         const val MODE_HYBRID = "HYBRID"               // Voice dubbing + Live subtitles
         const val MODE_AUDIO_ONLY = "AUDIO_ONLY"       // Voice dubbing only
@@ -80,6 +82,8 @@ class UserPreferencesRepository(private val context: Context) {
     val dubbingModeFlow: Flow<String> = context.dataStore.data.map { it[DUBBING_MODE] ?: MODE_HYBRID }.distinctUntilChanged()
     val showDualSubtitlesFlow: Flow<Boolean> = context.dataStore.data.map { it[SHOW_DUAL_SUBTITLES] ?: true }.distinctUntilChanged()
     val offlineSubtitlesEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[OFFLINE_SUBTITLES_ENABLED] ?: false }.distinctUntilChanged()
+    val offlineMtEngineFlow: Flow<String> = context.dataStore.data.map { it[OFFLINE_MT_ENGINE] ?: "VOXNEXUS" }.distinctUntilChanged()
+    val offlineContextEnabledFlow: Flow<Boolean> = context.dataStore.data.map { it[OFFLINE_CONTEXT_ENABLED] ?: true }.distinctUntilChanged()
 
     suspend fun updateWsUrl(url: String) { context.dataStore.edit { it[WS_URL] = url } }
     suspend fun updateApiKey(key: String) { context.dataStore.edit { it[API_KEY] = key } }
@@ -94,4 +98,11 @@ class UserPreferencesRepository(private val context: Context) {
     suspend fun updateDubbingMode(mode: String) { context.dataStore.edit { it[DUBBING_MODE] = mode } }
     suspend fun updateShowDualSubtitles(show: Boolean) { context.dataStore.edit { it[SHOW_DUAL_SUBTITLES] = show } }
     suspend fun updateOfflineSubtitlesEnabled(enabled: Boolean) { context.dataStore.edit { it[OFFLINE_SUBTITLES_ENABLED] = enabled } }
+    suspend fun updateOfflineMtEngine(engine: String) {
+        require(engine == "VOXNEXUS" || engine == "EUROLLM")
+        context.dataStore.edit { it[OFFLINE_MT_ENGINE] = engine }
+    }
+    suspend fun updateOfflineContextEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[OFFLINE_CONTEXT_ENABLED] = enabled }
+    }
 }
