@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -42,6 +43,7 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var mainViewModel: MainViewModel
     private val offlineModelStore by lazy { OfflineModelStore(applicationContext) }
+    private var offlineModelStatus by mutableStateOf("Kontroluji offline modely…")
     private var speechModelLanguageToImport: String = "en"
     
     private val screenCaptureLauncher = registerForActivityResult(
@@ -68,13 +70,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun refreshOfflineModelStatus(message: String? = null) {
+        if (message != null) offlineModelStatus = message
+        lifecycleScope.launch {
+            val report = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                offlineModelStore.statusReport()
+            }
+            offlineModelStatus = report
+        }
+    }
+
     private val translationModelPicker = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) lifecycleScope.launch {
+            refreshOfflineModelStatus("Importuji a ověřuji VoxNexus MT…")
             runCatching { offlineModelStore.importTranslationModel(uri) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_imported), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+            refreshOfflineModelStatus()
         }
     }
 
@@ -83,9 +97,11 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri != null) lifecycleScope.launch {
             val language = speechModelLanguageToImport
+            refreshOfflineModelStatus("Importuji a ověřuji Vosk ${language.uppercase()}…")
             runCatching { offlineModelStore.importSpeechModel(uri, language) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_speech_imported, language.uppercase()), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_speech_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+            refreshOfflineModelStatus()
         }
     }
 
@@ -93,9 +109,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) lifecycleScope.launch {
+            refreshOfflineModelStatus("Importuji a ověřuji EuroLLM…")
             runCatching { offlineModelStore.importEuroLlmModel(uri) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_eurollm_imported), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+            refreshOfflineModelStatus()
         }
     }
 
@@ -103,9 +121,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) lifecycleScope.launch {
+            refreshOfflineModelStatus("Importuji a ověřuji čtyři soubory VoxNexus ASR…")
             runCatching { offlineModelStore.importVoxNexusEnglishAsr(uris) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_imported), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+            refreshOfflineModelStatus()
         }
     }
 
@@ -113,9 +133,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) lifecycleScope.launch {
+            refreshOfflineModelStatus("Importuji a ověřuji tři soubory Whisper Base…")
             runCatching { offlineModelStore.importWhisperRussianAsr(uris) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_imported), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_asr_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
+            refreshOfflineModelStatus()
         }
     }
 
@@ -123,6 +145,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         
         val repository = UserPreferencesRepository(applicationContext)
+        refreshOfflineModelStatus()
         
         setContent {
             com.alad.app.ui.theme.ALADTheme {
@@ -139,6 +162,7 @@ class MainActivity : ComponentActivity() {
                             )
                             MainScreen(
                                 viewModel = mainViewModel,
+                                offlineModelStatus = offlineModelStatus,
                                 onNavigateToSettings = { currentScreen = "SETTINGS" },
                                 onConnectClicked = { checkPermissionsAndConnect() },
                                 onDisconnectClicked = { stopDubbingService() },
