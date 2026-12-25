@@ -15,6 +15,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.Closeable
+import java.util.ArrayDeque
 import java.io.File
 import kotlin.math.sqrt
 
@@ -95,8 +96,10 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
             decodingMethod = "greedy_search"
         )
     )
-    // Retain float chunks rather than boxing every sample into ArrayList<Float>.
+    // Retain float chunks rather than boxing every sample. Keep 200 ms pre-roll so
+    // the first consonant is not lost while the simple energy VAD opens.
     private val pendingChunks = ArrayList<FloatArray>()
+    private val preRoll = ArrayDeque<FloatArray>()
     private var pendingSamples = 0
     private var silenceSamples = 0
 
@@ -108,8 +111,19 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
         val speech = rms >= SPEECH_RMS_THRESHOLD
         if (speech) silenceSamples = 0 else silenceSamples += samples.size
 
-        // Keep a short lead-in and trailing silence for Whisper's acoustic context.
-        if (pendingSamples == 0 && !speech) return emptyList()
+        if (pendingSamples == 0 && !speech) {
+            preRoll.addLast(samples)
+            while (preRoll.size > PRE_ROLL_CHUNKS) preRoll.removeFirst()
+            return emptyList()
+        }
+        if (pendingSamples == 0) {
+            while (preRoll.isNotEmpty()) {
+                val leadIn = preRoll.removeFirst()
+                pendingChunks += leadIn
+                pendingSamples += leadIn.size
+            }
+        }
+        // Keep trailing silence in the segment for Whisper's acoustic context.
         pendingChunks += samples
         pendingSamples += samples.size
 
@@ -121,6 +135,7 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
         pendingChunks.clear()
         pendingSamples = 0
         silenceSamples = 0
+        preRoll.clear()
         return if (result.isNotBlank()) listOf(result) else emptyList()
     }
 
@@ -149,6 +164,7 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
         synchronized(this) {
             pendingChunks.clear()
             pendingSamples = 0
+            preRoll.clear()
         }
         recognizer.release()
     }
@@ -158,6 +174,7 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
         private const val SPEECH_RMS_THRESHOLD = 0.008f
         private const val TRAILING_SILENCE_SECONDS = 0.65f
         private const val MAX_SEGMENT_SECONDS = 10
+        private const val PRE_ROLL_CHUNKS = 2
     }
 }
 
