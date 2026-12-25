@@ -101,4 +101,18 @@
     <string name="notification_text">Connected and dubbing…</string>
     <string name="notification_disconnect">Disconnect</string>
     <string name="how_to_title">Quick start</string>
+
+    <string name="offline_subtitles_title">Offline subtitles</string>
+    <string name="offline_subtitles_description">Local speech recognition and translation. No Gemini API or internet required.</string>
+    <string name="offline_source_speech">Source speech</string>
+    <string name="offline_import_models">Import models (one-time setup)</string>
+    <string name="offline_import_translation">Import VoxNexus Q4_0 translation model</string>
+    <string name="offline_import_english">Import Vosk English speech model</string>
+    <string name="offline_import_russian">Import Vosk Russian speech model</string>
+    <string name="offline_model_download_note">Download the GGUF and Vosk ZIP files from their official model pages first. Models are stored privately on this phone.</string>
+    <string name="offline_translation_imported">VoxNexus model imported.</string>
+    <string name="offline_translation_import_failed">Model import failed: %1$s</string>
+    <string name="offline_speech_imported">Vosk %1$s model imported.</string>
+    <string name="offline_speech_import_failed">Speech model import failed: %1$s</string>
+
 </resources>
