@@ -15,8 +15,13 @@ import kotlin.math.sqrt
  * configuration surface (Java setters, Java builders and Kotlin wrappers).
  * This adapter binds to the API actually present in the resolved Android AAR.
  */
+internal data class AsrUpdate(
+    val text: String,
+    val isFinal: Boolean
+)
+
 internal interface OfflineAsrEngine : Closeable {
-    fun accept(pcm16: ByteArray): List<String>
+    fun accept(pcm16: ByteArray): List<AsrUpdate>
 }
 
 private class SherpaOnnxRuntime {
@@ -152,6 +157,33 @@ private class SherpaOnnxRuntime {
         return (field?.get(result) as? String).orEmpty()
     }
 
+    private fun endpointRule(
+        mustContainNonSilence: Boolean,
+        minTrailingSilence: Float,
+        minUtteranceLength: Float
+    ): Any {
+        val clazz = type("EndpointRule")
+        val constructor = clazz.declaredConstructors.firstOrNull { it.parameterCount == 3 }
+            ?: error("sherpa-onnx EndpointRule constructor is unavailable.")
+        constructor.isAccessible = true
+        return constructor.newInstance(
+            mustContainNonSilence,
+            minTrailingSilence,
+            minUtteranceLength
+        )
+    }
+
+    private fun streamingEndpointConfig(): Any = config(
+        "EndpointConfig",
+        mapOf(
+            // Faster endpointing for short game dialogue; keep a longer rule for
+            // natural pauses inside a sentence so we do not split every clause.
+            "rule1" to endpointRule(false, 0.85f, 0.0f),
+            "rule2" to endpointRule(true, 0.55f, 0.0f),
+            "rule3" to endpointRule(false, 0.0f, 20.0f)
+        )
+    )
+
     inner class StreamingEnglish(modelDir: File) : Closeable {
         private val transducer = config(
             "OnlineTransducerModelConfig",
@@ -176,7 +208,9 @@ private class SherpaOnnxRuntime {
             mapOf(
                 "modelConfig" to model,
                 "decodingMethod" to "modified_beam_search",
-                "maxActivePaths" to 4
+                "maxActivePaths" to 4,
+                "endpointConfig" to streamingEndpointConfig(),
+                "enableEndpoint" to true
             )
         )
         private val recognizer = createRecognizer("OnlineRecognizer", recognizerConfig)
@@ -185,9 +219,10 @@ private class SherpaOnnxRuntime {
             ?: error("Unable to create sherpa-onnx online stream.")
 
         private var segmentSamples = 0
+        private var lastHypothesis = ""
 
         @Synchronized
-        fun accept(pcm16: ByteArray): List<String> {
+        fun accept(pcm16: ByteArray): List<AsrUpdate> {
             if (pcm16.isEmpty()) return emptyList()
             call(stream, "acceptWaveform", pcm16ToFloat(pcm16), SAMPLE_RATE)
             segmentSamples += pcm16.size / 2
@@ -196,10 +231,13 @@ private class SherpaOnnxRuntime {
             }
 
             val endpointReached = (call(recognizer, "isEndpoint", stream) as? Boolean) == true
-            // Some games keep music/effects running, so the endpoint detector may never fire.
-            // At the safety boundary explicitly finish the current stream before reading its
-            // result; otherwise the final frames can remain inside the online decoder cache.
+            // A hard cap is only a safety net for continuous game audio. Normal turns
+            // finish earlier using the short endpoint rules above.
             val segmentLimitReached = segmentSamples >= SAMPLE_RATE * MAX_STREAMING_SEGMENT_SECONDS
+
+            // sherpa-onnx exposes the current streaming hypothesis through getResult().
+            // Read it after EVERY input block (100 ms), rather than waiting for an endpoint.
+            val currentText = resultText(call(recognizer, "getResult", stream)).trim()
             if (endpointReached || segmentLimitReached) {
                 if (segmentLimitReached && !endpointReached) {
                     callOptional(stream, listOf("inputFinished"))
@@ -207,10 +245,20 @@ private class SherpaOnnxRuntime {
                         call(recognizer, "decode", stream)
                     }
                 }
-                val text = resultText(call(recognizer, "getResult", stream)).trim()
+                val finalText = resultText(call(recognizer, "getResult", stream)).trim()
                 call(recognizer, "reset", stream)
                 segmentSamples = 0
-                return if (text.isNotBlank()) listOf(text) else emptyList()
+                lastHypothesis = ""
+                return if (finalText.isNotBlank()) {
+                    listOf(AsrUpdate(finalText, isFinal = true))
+                } else {
+                    emptyList()
+                }
+            }
+
+            if (currentText.isNotBlank() && currentText != lastHypothesis) {
+                lastHypothesis = currentText
+                return listOf(AsrUpdate(currentText, isFinal = false))
             }
             return emptyList()
         }
@@ -268,7 +316,7 @@ private class SherpaOnnxRuntime {
 
 internal class VoxNexusEnglishAsr(modelDir: File) : OfflineAsrEngine {
     private val engine = SherpaOnnxRuntime().StreamingEnglish(modelDir)
-    override fun accept(pcm16: ByteArray): List<String> = engine.accept(pcm16)
+    override fun accept(pcm16: ByteArray): List<AsrUpdate> = engine.accept(pcm16)
     override fun close() = engine.close()
 }
 
@@ -280,7 +328,7 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
     private var silenceSamples = 0
 
     @Synchronized
-    override fun accept(pcm16: ByteArray): List<String> {
+    override fun accept(pcm16: ByteArray): List<AsrUpdate> {
         if (pcm16.isEmpty()) return emptyList()
         val samples = pcm16ToFloat(pcm16)
         val speech = rms(samples) >= SPEECH_RMS_THRESHOLD
@@ -315,7 +363,7 @@ internal class WhisperRussianAsr(modelDir: File) : OfflineAsrEngine {
             silenceSamples = 0
             preRoll.clear()
         }
-        return if (result.isNotBlank()) listOf(result) else emptyList()
+        return if (result.isNotBlank()) listOf(AsrUpdate(result, isFinal = true)) else emptyList()
     }
 
     private fun decodePending(): String {
@@ -367,7 +415,7 @@ private fun rms(samples: FloatArray): Float {
 }
 
 private const val SAMPLE_RATE = 16000
-private const val MAX_STREAMING_SEGMENT_SECONDS = 4
+private const val MAX_STREAMING_SEGMENT_SECONDS = 12
 private const val SPEECH_RMS_THRESHOLD = 0.004f
 private const val TRAILING_SILENCE_SECONDS = 0.45f
 private const val MAX_SEGMENT_SECONDS = 6
