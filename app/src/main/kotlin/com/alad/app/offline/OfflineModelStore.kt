@@ -12,6 +12,7 @@ import java.security.MessageDigest
 private const val MIN_VOXNEXUS_TRANSLATION_BYTES = 300L * 1024L * 1024L
 private const val MIN_ONNX_MODEL_FILE_BYTES = 64L * 1024L
 private const val MIN_ZIPFORMER_ENCODER_BYTES = 100L * 1024L * 1024L
+private const val MIN_CHUNKED_ZIPFORMER_ENCODER_BYTES = 60L * 1024L * 1024L
 private const val MIN_TOKEN_FILE_BYTES = 1024L
 
 /** Private, user-imported offline model storage. No model is bundled or downloaded by VOXO. */
@@ -121,30 +122,61 @@ class OfflineModelStore(context: Context) {
 
 
     /**
-     * Imports the official sherpa-onnx streaming Zipformer English model
-     * (2023-06-21). The upstream release uses versioned filenames; normalize
-     * them to the stable internal names consumed by StreamingEnglish.
-     *
-     * Select encoder-epoch-99-avg-1.int8.onnx, decoder-epoch-99-avg-1.onnx,
-     * joiner-epoch-99-avg-1.int8.onnx and tokens.txt together.
+     * Imports official Sherpa-ONNX English streaming Zipformer archives.
+     * Supports both the older 2023-06-21 filenames and the newer
+     * 2023-06-26 chunk-16-left-128 filenames. Normalize either archive to
+     * the stable internal names consumed by StreamingEnglish.
      */
-    suspend fun importVoxNexusEnglishAsr(uris: List<Uri>): File =
-        importAsrFiles(
+    suspend fun importVoxNexusEnglishAsr(uris: List<Uri>): File {
+        val legacy = setOf(
+            "encoder-epoch-99-avg-1.int8.onnx",
+            "decoder-epoch-99-avg-1.onnx",
+            "joiner-epoch-99-avg-1.int8.onnx",
+            "tokens.txt"
+        )
+        val chunked = setOf(
+            "encoder-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+            "decoder-epoch-99-avg-1-chunk-16-left-128.onnx",
+            "joiner-epoch-99-avg-1-chunk-16-left-128.int8.onnx",
+            "tokens.txt"
+        )
+        val selectedNames = uris.map { uri ->
+            appContext.contentResolver.query(
+                uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            } ?: uri.lastPathSegment?.substringAfterLast('/')
+                ?: error("Cannot read selected model filename.")
+        }.toSet()
+        val required = when {
+            selectedNames == legacy -> legacy
+            selectedNames == chunked -> chunked
+            else -> error(
+                "Wrong Zipformer files. Select either the complete 2023-06-21 set or the complete 2023-06-26 set, including tokens.txt."
+            )
+        }
+        val mapping = required.associateWith { name ->
+            when {
+                name.startsWith("encoder-") -> "encoder.onnx"
+                name.startsWith("decoder-") -> "decoder.onnx"
+                name.startsWith("joiner-") -> "joiner.onnx"
+                name == "tokens.txt" -> "tokens.txt"
+                else -> error("Unsupported Zipformer file: $name")
+            }
+        }
+        val minimumEncoderBytes = if (required == chunked) {
+            MIN_CHUNKED_ZIPFORMER_ENCODER_BYTES
+        } else {
+            MIN_ZIPFORMER_ENCODER_BYTES
+        }
+        return importAsrFiles(
             uris,
             englishAsrDir,
-            setOf(
-                "encoder-epoch-99-avg-1.int8.onnx",
-                "decoder-epoch-99-avg-1.onnx",
-                "joiner-epoch-99-avg-1.int8.onnx",
-                "tokens.txt"
-            ),
-            mapOf(
-                "encoder-epoch-99-avg-1.int8.onnx" to "encoder.onnx",
-                "decoder-epoch-99-avg-1.onnx" to "decoder.onnx",
-                "joiner-epoch-99-avg-1.int8.onnx" to "joiner.onnx",
-                "tokens.txt" to "tokens.txt"
-            )
+            required,
+            mapping,
+            minimumEncoderBytes
         )
+    }
 
     /**
      * Imports the multilingual Whisper Base INT8 encoder/decoder and token table.
@@ -157,7 +189,8 @@ class OfflineModelStore(context: Context) {
         uris: List<Uri>,
         destination: File,
         requiredFiles: Set<String>,
-        normalizedNames: Map<String, String> = requiredFiles.associateWith { it }
+        normalizedNames: Map<String, String> = requiredFiles.associateWith { it },
+        minimumEncoderBytes: Long? = null
     ): File = withContext(Dispatchers.IO) {
         require(uris.size >= requiredFiles.size) { "Select all ${requiredFiles.size} model files at once." }
         root.mkdirs()
@@ -180,8 +213,8 @@ class OfflineModelStore(context: Context) {
                     FileOutputStream(output).use { stream -> input.copyTo(stream, 1024 * 1024) }
                 } ?: error("Cannot read model file $name.")
                 val minimumBytes = when {
-                    name == "encoder-epoch-99-avg-1.int8.onnx" ->
-                        MIN_ZIPFORMER_ENCODER_BYTES
+                    name.startsWith("encoder-") && name.endsWith(".onnx", ignoreCase = true) ->
+                        minimumEncoderBytes ?: MIN_ZIPFORMER_ENCODER_BYTES
                     name.endsWith(".onnx", ignoreCase = true) ->
                         MIN_ONNX_MODEL_FILE_BYTES
                     else -> MIN_TOKEN_FILE_BYTES
