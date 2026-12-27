@@ -44,7 +44,6 @@ class MainActivity : ComponentActivity() {
     private lateinit var mainViewModel: MainViewModel
     private val offlineModelStore by lazy { OfflineModelStore(applicationContext) }
     private var offlineModelStatus by mutableStateOf("Kontroluji offline modely…")
-    private var speechModelLanguageToImport: String = "en"
     
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -76,8 +75,11 @@ class MainActivity : ComponentActivity() {
             return
         }
         lifecycleScope.launch {
+            val sourceLanguage = runCatching {
+                UserPreferencesRepository(applicationContext).sourceLangFlow.first()
+            }.getOrDefault("en")
             val report = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                offlineModelStore.statusReport()
+                offlineModelStore.statusReport(sourceLanguage)
             }
             offlineModelStatus = report
         }
@@ -91,19 +93,6 @@ class MainActivity : ComponentActivity() {
             runCatching { offlineModelStore.importTranslationModel(uri) }
                 .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_imported), Toast.LENGTH_LONG).show() }
                 .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_translation_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
-            refreshOfflineModelStatus()
-        }
-    }
-
-    private val speechModelPicker = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) lifecycleScope.launch {
-            val language = speechModelLanguageToImport
-            refreshOfflineModelStatus("Importuji a ověřuji Vosk ${language.uppercase()}…")
-            runCatching { offlineModelStore.importSpeechModel(uri, language) }
-                .onSuccess { Toast.makeText(this@MainActivity, getString(R.string.offline_speech_imported, language.uppercase()), Toast.LENGTH_LONG).show() }
-                .onFailure { Toast.makeText(this@MainActivity, getString(R.string.offline_speech_import_failed, it.message.orEmpty()), Toast.LENGTH_LONG).show() }
             refreshOfflineModelStatus()
         }
     }
@@ -158,14 +147,6 @@ class MainActivity : ComponentActivity() {
                                 onConnectClicked = { checkPermissionsAndConnect() },
                                 onDisconnectClicked = { stopDubbingService() },
                                 onImportTranslationModel = { translationModelPicker.launch(arrayOf("*/*")) },
-                                onImportEnglishSpeechModel = {
-                                    speechModelLanguageToImport = "en"
-                                    speechModelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
-                                },
-                                onImportRussianSpeechModel = {
-                                    speechModelLanguageToImport = "ru"
-                                    speechModelPicker.launch(arrayOf("application/zip", "application/octet-stream"))
-                                },
                                 onImportVoxNexusEnglishAsr = { voxNexusAsrPicker.launch(arrayOf("*/*")) },
                                 onImportWhisperRussianAsr = { whisperRussianAsrPicker.launch(arrayOf("*/*")) }
                             )
