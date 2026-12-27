@@ -3,11 +3,6 @@ package com.alad.app.offline
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
-import org.json.JSONObject
-import org.vosk.LibVosk
-import org.vosk.LogLevel
-import org.vosk.Model
-import org.vosk.Recognizer
 import java.io.Closeable
 import java.io.File
 import java.util.concurrent.ArrayBlockingQueue
@@ -19,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * Offline subtitles only: PCM16 mono/16 kHz -> VoxNexus English ASR / Whisper Russian / Vosk fallback
+ * Offline subtitles only: PCM16 mono/16 kHz -> streaming Zipformer English or Whisper Russian
  * -> VoxNexus MT -> VOXO subtitle callback.
  * Audio capture callbacks only enqueue frames; ASR and translation never block AudioRecord.
  */
@@ -69,8 +64,6 @@ class OfflineSubtitleProcessor(
         Thread(r, "VOXO-Offline-Translation-Watchdog").apply { isDaemon = true }
     }
     @Volatile private var worker: Thread? = null
-    @Volatile private var voskModel: Model? = null
-    @Volatile private var recognizer: Recognizer? = null
     @Volatile private var engine: VoxNexusEngine? = null
     @Volatile private var speechEngine: OfflineAsrEngine? = null
     @Volatile private var engineSourceLanguage = ""
@@ -97,27 +90,20 @@ class OfflineSubtitleProcessor(
 
         try {
             onStatus("Offline: načítám rozpoznávání řeči ${sourceLanguage.uppercase()}…")
-            // Prefer the new recognition models. Keep Vosk available for compatibility
-            // with users who already imported the earlier ZIP models.
+            // Do not silently fall back to the old Vosk Mini model: it waits for
+            // endpoint silence and misses many short game-dialogue turns.
             speechEngine = when {
                 sourceLanguage == "en" && store.hasVoxNexusEnglishAsr() ->
                     VoxNexusEnglishAsr(store.englishAsrDir)
                 sourceLanguage == "ru" && store.hasWhisperRussianAsr() ->
                     WhisperRussianAsr(store.russianAsrDir)
-                store.hasSpeechModel(sourceLanguage) -> null
                 else -> error(
                     if (sourceLanguage == "en") {
-                        "Import English Zipformer ASR (encoder, decoder, joiner and tokens) or the legacy Vosk English ZIP."
+                        "Import the full English Streaming Zipformer ASR model (4 files, approximately 180 MiB)."
                     } else {
-                        "Import Whisper Base Russian (encoder, decoder and tokens) or the legacy Vosk Russian ZIP."
+                        "Import Russian Whisper Base (encoder, decoder and tokens) first."
                     }
                 )
-            }
-
-            if (speechEngine == null) {
-                LibVosk.setLogLevel(LogLevel.WARNINGS)
-                voskModel = Model(store.speechModel(sourceLanguage).absolutePath)
-                recognizer = Recognizer(voskModel, 16000.0f)
             }
 
             onStatus("Offline: rozpoznávání připraveno, načítám VoxNexus MT…")
@@ -134,10 +120,6 @@ class OfflineSubtitleProcessor(
         } catch (e: Throwable) {
             speechEngine?.close()
             speechEngine = null
-            recognizer?.close()
-            recognizer = null
-            voskModel?.close()
-            voskModel = null
             engine?.close()
             engine = null
             throw e
@@ -194,8 +176,6 @@ class OfflineSubtitleProcessor(
             sourceLanguage == "ru" && store.hasWhisperRussianAsr() ->
                 listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")
                     .sumOf { File(store.russianAsrDir, it).length() }
-            store.hasSpeechModel(sourceLanguage) ->
-                store.speechModel(sourceLanguage).walkTopDown().filter { it.isFile }.sumOf { it.length() }
             else -> 0L
         }
         val requiredBytes = store.translationModel.length() + asrBytes + 256L * 1024L * 1024L
@@ -227,24 +207,13 @@ class OfflineSubtitleProcessor(
                 }
 
                 try {
-                    val selectedAsr = speechEngine
-                    if (selectedAsr != null) {
-                        val recognized = selectedAsr.accept(frame)
-                        recognized.forEach { text ->
-                            val cleaned = text.trim()
-                            if (cleaned.isNotBlank()) {
-                                Log.i(TAG, "ASR recognized ${cleaned.length} characters: ${cleaned.take(100)}")
-                                translate(cleaned)
-                            }
-                        }
-                    } else {
-                        val asr = recognizer ?: break
-                        if (asr.acceptWaveForm(frame, frame.size)) {
-                            val text = JSONObject(asr.result).optString("text").trim()
-                            if (text.isNotBlank()) {
-                                Log.i(TAG, "Vosk ASR recognized ${text.length} characters")
-                                translate(text)
-                            }
+                    val selectedAsr = speechEngine ?: error("Offline ASR engine is not initialized.")
+                    val recognized = selectedAsr.accept(frame)
+                    recognized.forEach { text ->
+                        val cleaned = text.trim()
+                        if (cleaned.isNotBlank()) {
+                            Log.i(TAG, "ASR recognized ${cleaned.length} characters: ${cleaned.take(100)}")
+                            translate(cleaned)
                         }
                     }
                     consecutiveAsrErrors = 0
@@ -260,8 +229,6 @@ class OfflineSubtitleProcessor(
                     }
                 }
             }
-            val finalText = recognizer?.finalResult?.let { JSONObject(it).optString("text").trim() }.orEmpty()
-            if (finalText.isNotBlank() && running.get()) translate(finalText)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (e: Throwable) {
@@ -397,10 +364,6 @@ class OfflineSubtitleProcessor(
             if (workerStopped) {
                 speechEngine?.close()
                 speechEngine = null
-                recognizer?.close()
-                recognizer = null
-                voskModel?.close()
-                voskModel = null
             } else {
                 // A native ASR decode cannot be freed while its worker is still inside JNI.
                 Log.e(TAG, "ASR worker did not stop in time; retaining native ASR handles to avoid use-after-free")
