@@ -18,8 +18,8 @@ class StreamingHypothesisTrackerTest {
         val tracker = StreamingHypothesisTracker()
 
         tracker.update("I need")
-        assertEquals("I", tracker.update("I need to"))
-        assertEquals("I need", tracker.update("I need to go"))
+        assertEquals("I need", tracker.update("I need to"))
+        assertEquals("I need to", tracker.update("I need to go"))
         assertEquals("I need", tracker.update("I want to go"))
     }
 
