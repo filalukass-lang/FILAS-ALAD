@@ -36,10 +36,11 @@ class OfflineSubtitleProcessor(
     private val lastAudioFrameNanos = AtomicLong(0)
     @Volatile private var audioInputWatchdogTask: ScheduledFuture<*>? = null
     private val running = AtomicBoolean(false)
-    // Bound pending translations so slow native inference cannot grow memory indefinitely.
+    // Keep a small bounded backlog so consecutive finished game lines are not
+    // displaced by every new interim hypothesis.
     private val translatorExecutor = ThreadPoolExecutor(
         1, 1, 0L, TimeUnit.MILLISECONDS,
-        ArrayBlockingQueue<Runnable>(1),
+        ArrayBlockingQueue<Runnable>(8),
         { r -> Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true } },
         { task, executor ->
             if (!executor.isShutdown) {
@@ -69,9 +70,10 @@ class OfflineSubtitleProcessor(
     @Volatile private var engineSourceLanguage = ""
     @Volatile private var engineTargetLanguage = ""
     private val translationRequestSequence = AtomicLong(0L)
+    private val partialTranslationSequence = AtomicLong(0L)
     private val activeTranslationRequestId = AtomicLong(0L)
     private val activeTranslationIsPartial = AtomicBoolean(false)
-    private val finalTranslationRequestId = AtomicLong(0L)
+    private val finalTranslationsPending = AtomicLong(0L)
 
     fun start() {
         require(sourceLanguage == "en" || sourceLanguage == "ru") {
@@ -280,13 +282,16 @@ class OfflineSubtitleProcessor(
 
     private fun translate(text: String, isPartialAsr: Boolean) {
         if (!running.get() || text.isBlank()) return
-        // Do not let a later interim hypothesis invalidate or hide a final sentence
-        // that is still being translated by the single-threaded native MT engine.
-        if (isPartialAsr && finalTranslationRequestId.get() != 0L) return
+        // Final turns are never invalidated by a later utterance. While any final
+        // translation is queued or running, suppress new interim MT requests.
+        if (isPartialAsr && finalTranslationsPending.get() > 0L) return
+
         val requestId = translationRequestSequence.incrementAndGet()
-        if (!isPartialAsr) finalTranslationRequestId.set(requestId)
-        // Newer ASR hypotheses supersede an in-flight interim translation. Do not
-        // interrupt a completed-sentence translation; the next final turn is queued.
+        val partialRequestId = partialTranslationSequence.incrementAndGet()
+        if (!isPartialAsr) finalTranslationsPending.incrementAndGet()
+
+        // A final turn or a newer interim supersedes an in-flight interim translation.
+        // Never cancel an already-final sentence; final jobs are processed in order.
         if (activeTranslationIsPartial.get()) {
             engine?.cancel()
         }
@@ -301,16 +306,32 @@ class OfflineSubtitleProcessor(
         Log.d(TAG, "Queueing $language translation #$requestId for ${text.length} characters (partial=$isPartialAsr)")
 
         translatorExecutor.execute {
-            if (!running.get() || requestId != translationRequestSequence.get()) return@execute
-            activeTranslationRequestId.set(requestId)
-            activeTranslationIsPartial.set(isPartialAsr)
+            if (!running.get()) {
+                if (!isPartialAsr) finalTranslationsPending.decrementAndGet()
+                return@execute
+            }
+            if (isPartialAsr && (
+                partialRequestId != partialTranslationSequence.get() ||
+                    finalTranslationsPending.get() > 0L
+            )) return@execute
+
+            if (isPartialAsr) {
+                activeTranslationRequestId.set(requestId)
+                activeTranslationIsPartial.set(true)
+            } else {
+                activeTranslationIsPartial.set(false)
+            }
             onStatus("Offline: $language právě překládá do češtiny…")
             val startedAt = System.nanoTime()
             var lastPartial = ""
             val publishPartial: (String) -> Unit = { rawPartial ->
                 val partial = OfflineTranslationTextCleaner.cleanOutput(rawPartial)
-                if (requestId == translationRequestSequence.get() &&
-                    partial.isNotBlank() && partial != lastPartial && running.get()
+                val requestIsCurrent = !isPartialAsr || (
+                    partialRequestId == partialTranslationSequence.get() &&
+                        finalTranslationsPending.get() == 0L
+                )
+                if (requestIsCurrent && partial.isNotBlank() &&
+                    partial != lastPartial && running.get()
                 ) {
                     // VoxNexus reports cumulative snapshots. Ignore stale
                     // shorter snapshots so the visible caption can only grow.
@@ -329,7 +350,11 @@ class OfflineSubtitleProcessor(
                 check(finalText.isNotBlank()) {
                     "$language nevrátil žádný český text. Zkontroluj zvolený GGUF model a jeho jazykovou podporu."
                 }
-                if (running.get() && requestId == translationRequestSequence.get()) {
+                val requestIsCurrent = !isPartialAsr || (
+                    partialRequestId == partialTranslationSequence.get() &&
+                        finalTranslationsPending.get() == 0L
+                )
+                if (running.get() && requestIsCurrent) {
                     val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
                     Log.i(TAG, "$language translated ${text.length} source characters into ${finalText.length} Czech characters in ${elapsedMs}ms (partial=$isPartialAsr)")
                     if (isPartialAsr) onPartialSubtitle(finalText) else onSubtitle(finalText)
@@ -339,7 +364,11 @@ class OfflineSubtitleProcessor(
                     )
                 }
             } catch (e: Throwable) {
-                if (running.get() && requestId == translationRequestSequence.get()) {
+                val requestIsCurrent = !isPartialAsr || (
+                    partialRequestId == partialTranslationSequence.get() &&
+                        finalTranslationsPending.get() == 0L
+                )
+                if (running.get() && requestIsCurrent) {
                     Log.e(TAG, "$language translation failed", e)
                     if (lastPartial.isNotBlank()) {
                         onPartialSubtitle(lastPartial)
@@ -347,12 +376,12 @@ class OfflineSubtitleProcessor(
                     onError(e)
                 }
             } finally {
-                if (activeTranslationRequestId.get() == requestId) {
+                if (isPartialAsr && activeTranslationRequestId.get() == requestId) {
                     activeTranslationIsPartial.set(false)
                     activeTranslationRequestId.set(0L)
                 }
-                if (!isPartialAsr && finalTranslationRequestId.get() == requestId) {
-                    finalTranslationRequestId.set(0L)
+                if (!isPartialAsr) {
+                    finalTranslationsPending.decrementAndGet()
                 }
             }
         }
