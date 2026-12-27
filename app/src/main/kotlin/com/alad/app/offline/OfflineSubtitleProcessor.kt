@@ -68,6 +68,9 @@ class OfflineSubtitleProcessor(
     @Volatile private var speechEngine: OfflineAsrEngine? = null
     @Volatile private var engineSourceLanguage = ""
     @Volatile private var engineTargetLanguage = ""
+    private val translationRequestSequence = AtomicLong(0L)
+    private val activeTranslationRequestId = AtomicLong(0L)
+    private val activeTranslationIsPartial = AtomicBoolean(false)
 
     fun start() {
         require(sourceLanguage == "en" || sourceLanguage == "ru") {
@@ -192,6 +195,10 @@ class OfflineSubtitleProcessor(
 
     private fun processAudio() {
         var consecutiveAsrErrors = 0
+        val hypothesisTracker = StreamingHypothesisTracker()
+        var lastPartialTranslation = ""
+        var lastPartialTranslationNanos = 0L
+
         try {
             while (running.get() || queue.isNotEmpty()) {
                 val frame = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
@@ -201,19 +208,50 @@ class OfflineSubtitleProcessor(
                     translatorExecutor.queue.isEmpty()
                 ) {
                     onStatus(
-                        if (queue.isEmpty()) "Offline: poslouchám ${sourceLanguage.uppercase()} a čekám na další repliku…"
-                        else "Offline: rozpoznávám řeč (${queue.size} bloků čeká)…"
+                        if (queue.isEmpty()) "Offline: poslouchám " + sourceLanguage.uppercase() + " a čekám na další repliku…"
+                        else "Offline: rozpoznávám řeč (" + queue.size + " bloků čeká)…"
                     )
                 }
 
                 try {
                     val selectedAsr = speechEngine ?: error("Offline ASR engine is not initialized.")
-                    val recognized = selectedAsr.accept(frame)
-                    recognized.forEach { text ->
-                        val cleaned = text.trim()
-                        if (cleaned.isNotBlank()) {
-                            Log.i(TAG, "ASR recognized ${cleaned.length} characters: ${cleaned.take(100)}")
-                            translate(cleaned)
+                    val updates = selectedAsr.accept(frame)
+                    updates.forEach { update ->
+                        val cleaned = update.text.trim()
+                        if (cleaned.isBlank()) return@forEach
+
+                        if (update.isFinal) {
+                            Log.i(TAG, "ASR final ${cleaned.length} characters: ${cleaned.take(120)}")
+                            // Final text always wins over interim hypotheses, even if it is
+                            // identical to the last partial. It closes the visible subtitle turn.
+                            translate(cleaned, isPartialAsr = false)
+                            hypothesisTracker.reset()
+                            lastPartialTranslation = ""
+                            lastPartialTranslationNanos = 0L
+                        } else {
+                            val stableText = hypothesisTracker.update(cleaned)
+                            val stableWordCount = stableText.split(WORD_SEPARATOR).count { it.isNotBlank() }
+                            val submittedWordCount =
+                                lastPartialTranslation.split(WORD_SEPARATOR).count { it.isNotBlank() }
+                            val now = System.nanoTime()
+                            val enoughNewWords = lastPartialTranslation.isBlank() ||
+                                stableWordCount - submittedWordCount >= PARTIAL_MIN_NEW_WORDS
+                            val intervalElapsed = lastPartialTranslationNanos == 0L ||
+                                TimeUnit.NANOSECONDS.toMillis(now - lastPartialTranslationNanos) >=
+                                PARTIAL_TRANSLATION_INTERVAL_MS
+                            val extendsLastRequest = lastPartialTranslation.isBlank() ||
+                                stableText.startsWith("$lastPartialTranslation ", ignoreCase = true)
+
+                            if (stableWordCount >= PARTIAL_MIN_WORDS &&
+                                enoughNewWords &&
+                                intervalElapsed &&
+                                extendsLastRequest
+                            ) {
+                                Log.d(TAG, "ASR stable interim ${stableText.length} characters")
+                                lastPartialTranslation = stableText
+                                lastPartialTranslationNanos = now
+                                translate(stableText, isPartialAsr = true)
+                            }
                         }
                     }
                     consecutiveAsrErrors = 0
@@ -239,8 +277,15 @@ class OfflineSubtitleProcessor(
         }
     }
 
-    private fun translate(text: String) {
+    private fun translate(text: String, isPartialAsr: Boolean) {
         if (!running.get() || text.isBlank()) return
+        val requestId = translationRequestSequence.incrementAndGet()
+        // Newer ASR hypotheses supersede an in-flight interim translation. Do not
+        // interrupt a completed-sentence translation; the next final turn is queued.
+        if (activeTranslationIsPartial.get()) {
+            engine?.cancel()
+        }
+
         val language = "VoxNexus"
         val queuedAhead = translatorExecutor.queue.size + translatorExecutor.activeCount
         if (queuedAhead > 0) {
@@ -248,15 +293,20 @@ class OfflineSubtitleProcessor(
         } else {
             onStatus("Offline: $language připravuje český překlad…")
         }
-        Log.d(TAG, "Queueing $language translation for ${text.length} characters")
+        Log.d(TAG, "Queueing $language translation #$requestId for ${text.length} characters (partial=$isPartialAsr)")
 
         translatorExecutor.execute {
+            if (!running.get() || requestId != translationRequestSequence.get()) return@execute
+            activeTranslationRequestId.set(requestId)
+            activeTranslationIsPartial.set(isPartialAsr)
             onStatus("Offline: $language právě překládá do češtiny…")
             val startedAt = System.nanoTime()
             var lastPartial = ""
             val publishPartial: (String) -> Unit = { rawPartial ->
                 val partial = OfflineTranslationTextCleaner.cleanOutput(rawPartial)
-                if (partial.isNotBlank() && partial != lastPartial && running.get()) {
+                if (requestId == translationRequestSequence.get() &&
+                    partial.isNotBlank() && partial != lastPartial && running.get()
+                ) {
                     // VoxNexus reports cumulative snapshots. Ignore stale
                     // shorter snapshots so the visible caption can only grow.
                     if (lastPartial.isBlank() || partial.startsWith(lastPartial, ignoreCase = true)) {
@@ -270,24 +320,31 @@ class OfflineSubtitleProcessor(
             try {
                 val resultText = translateWithVoxNexus(text, publishPartial)
                 val translated = OfflineTranslationTextCleaner.cleanOutput(resultText).ifBlank { lastPartial }
-
                 val finalText = translated.ifBlank { lastPartial }
                 check(finalText.isNotBlank()) {
                     "$language nevrátil žádný český text. Zkontroluj zvolený GGUF model a jeho jazykovou podporu."
                 }
-                if (running.get()) {
+                if (running.get() && requestId == translationRequestSequence.get()) {
                     val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAt)
-                    Log.i(TAG, "$language translated ${text.length} source characters into ${finalText.length} Czech characters in ${elapsedMs}ms")
-                    onSubtitle(finalText)
-                    onStatus("Offline: český titulek hotov (${elapsedMs} ms). Poslouchám další repliku…")
+                    Log.i(TAG, "$language translated ${text.length} source characters into ${finalText.length} Czech characters in ${elapsedMs}ms (partial=$isPartialAsr)")
+                    if (isPartialAsr) onPartialSubtitle(finalText) else onSubtitle(finalText)
+                    onStatus(
+                        if (isPartialAsr) "Offline: průběžný český titulek aktualizován (${elapsedMs} ms)…"
+                        else "Offline: český titulek hotov (${elapsedMs} ms). Poslouchám další repliku…"
+                    )
                 }
             } catch (e: Throwable) {
-                if (running.get()) {
+                if (running.get() && requestId == translationRequestSequence.get()) {
                     Log.e(TAG, "$language translation failed", e)
                     if (lastPartial.isNotBlank()) {
-                        onSubtitle(lastPartial)
+                        onPartialSubtitle(lastPartial)
                     }
                     onError(e)
+                }
+            } finally {
+                if (activeTranslationRequestId.get() == requestId) {
+                    activeTranslationIsPartial.set(false)
+                    activeTranslationRequestId.set(0L)
                 }
             }
         }
@@ -387,5 +444,9 @@ class OfflineSubtitleProcessor(
         private const val TRANSLATION_TIMEOUT_SECONDS = 20L
         private const val AUDIO_INPUT_TIMEOUT_SECONDS = 5L
         private const val MAX_CONSECUTIVE_ASR_ERRORS = 5
+        private const val PARTIAL_MIN_WORDS = 3
+        private const val PARTIAL_MIN_NEW_WORDS = 2
+        private const val PARTIAL_TRANSLATION_INTERVAL_MS = 1_200L
+        private val WORD_SEPARATOR = Regex("\\s+")
     }
 }
