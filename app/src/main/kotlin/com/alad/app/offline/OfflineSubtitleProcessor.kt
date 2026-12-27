@@ -71,6 +71,7 @@ class OfflineSubtitleProcessor(
     private val translationRequestSequence = AtomicLong(0L)
     private val activeTranslationRequestId = AtomicLong(0L)
     private val activeTranslationIsPartial = AtomicBoolean(false)
+    private val finalTranslationRequestId = AtomicLong(0L)
 
     fun start() {
         require(sourceLanguage == "en" || sourceLanguage == "ru") {
@@ -279,7 +280,11 @@ class OfflineSubtitleProcessor(
 
     private fun translate(text: String, isPartialAsr: Boolean) {
         if (!running.get() || text.isBlank()) return
+        // Do not let a later interim hypothesis invalidate or hide a final sentence
+        // that is still being translated by the single-threaded native MT engine.
+        if (isPartialAsr && finalTranslationRequestId.get() != 0L) return
         val requestId = translationRequestSequence.incrementAndGet()
+        if (!isPartialAsr) finalTranslationRequestId.set(requestId)
         // Newer ASR hypotheses supersede an in-flight interim translation. Do not
         // interrupt a completed-sentence translation; the next final turn is queued.
         if (activeTranslationIsPartial.get()) {
@@ -345,6 +350,9 @@ class OfflineSubtitleProcessor(
                 if (activeTranslationRequestId.get() == requestId) {
                     activeTranslationIsPartial.set(false)
                     activeTranslationRequestId.set(0L)
+                }
+                if (!isPartialAsr && finalTranslationRequestId.get() == requestId) {
+                    finalTranslationRequestId.set(0L)
                 }
             }
         }
