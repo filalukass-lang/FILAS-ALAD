@@ -63,8 +63,6 @@ fun MainScreen(
     onConnectClicked: () -> Unit,
     onDisconnectClicked: () -> Unit,
     onImportTranslationModel: () -> Unit = {},
-    onImportEnglishSpeechModel: () -> Unit = {},
-    onImportRussianSpeechModel: () -> Unit = {},
     onImportVoxNexusEnglishAsr: () -> Unit = {},
     onImportWhisperRussianAsr: () -> Unit = {}
 ) {
@@ -618,18 +616,14 @@ fun MainScreen(
                             OutlinedButton(onClick = onImportTranslationModel, modifier = Modifier.fillMaxWidth()) {
                                 Text(stringResource(R.string.offline_import_translation))
                             }
-                            OutlinedButton(onClick = onImportVoxNexusEnglishAsr, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_voxnexus_asr))
-                            }
-                            OutlinedButton(onClick = onImportWhisperRussianAsr, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_whisper_ru))
-                            }
-                            Text(stringResource(R.string.offline_legacy_models), color = TextSecondary, fontWeight = FontWeight.Medium, fontSize = 11.sp)
-                            OutlinedButton(onClick = onImportEnglishSpeechModel, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_legacy_vosk_en))
-                            }
-                            OutlinedButton(onClick = onImportRussianSpeechModel, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(R.string.offline_import_legacy_vosk_ru))
+                            if (sourceLang == "en") {
+                                OutlinedButton(onClick = onImportVoxNexusEnglishAsr, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.offline_import_voxnexus_asr))
+                                }
+                            } else {
+                                OutlinedButton(onClick = onImportWhisperRussianAsr, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.offline_import_whisper_ru))
+                                }
                             }
                             Text(
                                 stringResource(R.string.offline_model_download_note),
