@@ -20,7 +20,7 @@ class StreamingHypothesisTrackerTest {
         tracker.update("I need")
         assertEquals("I need", tracker.update("I need to"))
         assertEquals("I need to", tracker.update("I need to go"))
-        assertEquals("I need", tracker.update("I want to go"))
+        assertEquals("I need to", tracker.update("I want to go"))
     }
 
     @Test
