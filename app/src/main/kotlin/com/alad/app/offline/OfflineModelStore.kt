@@ -8,10 +8,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
-import java.util.zip.ZipInputStream
 
 private const val MIN_VOXNEXUS_TRANSLATION_BYTES = 300L * 1024L * 1024L
 private const val MIN_ONNX_MODEL_FILE_BYTES = 64L * 1024L
+private const val MIN_ZIPFORMER_ENCODER_BYTES = 100L * 1024L * 1024L
 private const val MIN_TOKEN_FILE_BYTES = 1024L
 
 /** Private, user-imported offline model storage. No model is bundled or downloaded by VOXO. */
@@ -20,16 +20,21 @@ class OfflineModelStore(context: Context) {
     private val root = File(appContext.filesDir, "voxo-offline-models")
 
     init {
-        // Remove the obsolete user-imported EuroLLM file when upgrading to the
-        // VoxNexus-only offline pipeline, reclaiming its storage automatically.
+        // Remove obsolete offline assets from older VOXO builds. English now uses
+        // the larger streaming Zipformer; Russian uses Whisper Base.
         runCatching { File(root, "EuroLLM-1.7B-Instruct-Q4_K_M.gguf").delete() }
+        runCatching {
+            listOf(
+                "vosk-en", "vosk-ru",
+                "vosk-en.importing", "vosk-ru.importing",
+                "vosk-en.ready", "vosk-ru.ready"
+            ).forEach { File(root, it).deleteRecursively() }
+        }
     }
 
     val translationModel: File get() = File(root, "VoxNexus-MT-0.6B-Q4_0.gguf")
     val englishAsrDir: File get() = File(root, "asr-vox-nexus-en")
     val russianAsrDir: File get() = File(root, "asr-whisper-base-ru")
-
-    fun speechModel(language: String): File = File(root, "vosk-$language")
 
     fun hasTranslationModel(): Boolean =
         translationModel.isFile && translationModel.length() >= MIN_VOXNEXUS_TRANSLATION_BYTES
@@ -43,19 +48,20 @@ class OfflineModelStore(context: Context) {
         return file.isFile && file.length() >= minimumBytes
     }
 
-    fun hasVoxNexusEnglishAsr(): Boolean =
-        listOf("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
-            .all { isUsableAsrFile(File(englishAsrDir, it)) }
+    fun hasVoxNexusEnglishAsr(): Boolean {
+        val encoder = File(englishAsrDir, "encoder.onnx")
+        return encoder.isFile &&
+            encoder.length() >= MIN_ZIPFORMER_ENCODER_BYTES &&
+            listOf("decoder.onnx", "joiner.onnx", "tokens.txt")
+                .all { isUsableAsrFile(File(englishAsrDir, it)) }
+    }
 
     fun hasWhisperRussianAsr(): Boolean =
         listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")
             .all { isUsableAsrFile(File(russianAsrDir, it)) }
 
-    fun hasSpeechModel(language: String): Boolean =
-        language in setOf("en", "ru") && File(speechModel(language), "conf/model.conf").isFile
-
     /** Human-readable inventory with stable short SHA-256 identifiers for the UI. */
-    fun statusReport(): String {
+    fun statusReport(sourceLanguage: String? = null): String {
         fun describe(label: String, ready: Boolean, files: List<File>): String {
             if (!ready) return "$label: NOT INSTALLED"
             val total = files.sumOf { it.length() }
@@ -79,15 +85,16 @@ class OfflineModelStore(context: Context) {
             .map { File(englishAsrDir, it) }
         val ruFiles = listOf("base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt")
             .map { File(russianAsrDir, it) }
-        val voskEn = speechModel("en").walkTopDown().filter { it.isFile }.toList()
-        val voskRu = speechModel("ru").walkTopDown().filter { it.isFile }.toList()
-        return listOf(
-            describe("VoxNexus MT", hasTranslationModel(), listOf(translationModel)),
-            describe("English Zipformer ASR", hasVoxNexusEnglishAsr(), enFiles),
-            describe("Russian Whisper Base", hasWhisperRussianAsr(), ruFiles),
-            describe("Legacy Vosk EN", hasSpeechModel("en"), voskEn),
-            describe("Legacy Vosk RU", hasSpeechModel("ru"), voskRu)
-        ).joinToString("\n")
+        val rows = mutableListOf(
+            describe("VoxNexus MT", hasTranslationModel(), listOf(translationModel))
+        )
+        if (sourceLanguage == null || sourceLanguage == "en") {
+            rows += describe("English Zipformer ASR", hasVoxNexusEnglishAsr(), enFiles)
+        }
+        if (sourceLanguage == null || sourceLanguage == "ru") {
+            rows += describe("Russian Whisper Base", hasWhisperRussianAsr(), ruFiles)
+        }
+        return rows.joinToString("\n")
     }
 
     suspend fun importTranslationModel(uri: Uri): File = withContext(Dispatchers.IO) {
@@ -172,10 +179,12 @@ class OfflineModelStore(context: Context) {
                 appContext.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(output).use { stream -> input.copyTo(stream, 1024 * 1024) }
                 } ?: error("Cannot read model file $name.")
-                val minimumBytes = if (name.endsWith(".onnx", ignoreCase = true)) {
-                    MIN_ONNX_MODEL_FILE_BYTES
-                } else {
-                    MIN_TOKEN_FILE_BYTES
+                val minimumBytes = when {
+                    name == "encoder-epoch-99-avg-1.int8.onnx" ->
+                        MIN_ZIPFORMER_ENCODER_BYTES
+                    name.endsWith(".onnx", ignoreCase = true) ->
+                        MIN_ONNX_MODEL_FILE_BYTES
+                    else -> MIN_TOKEN_FILE_BYTES
                 }
                 require(output.length() >= minimumBytes) {
                     "Model file $name is incomplete or unexpectedly small."
@@ -215,75 +224,5 @@ class OfflineModelStore(context: Context) {
         backup.deleteRecursively()
     }
 
-    suspend fun importSpeechModel(uri: Uri, language: String): File = withContext(Dispatchers.IO) {
-        require(language == "en" || language == "ru") { "Only English and Russian Vosk models are supported." }
-        root.mkdirs()
-        val destination = File(root, "vosk-$language")
-        val staging = File(root, "vosk-$language.importing")
-        staging.deleteRecursively()
-        staging.mkdirs()
-        var extractedBytes = 0L
-        try {
-            val stream = appContext.contentResolver.openInputStream(uri)
-                ?: error("The selected speech model archive cannot be opened.")
-            stream.use { raw ->
-                ZipInputStream(raw).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        val relative = entry.name.replace('\\', '/').trimStart('/')
-                        require(relative.isNotBlank() && relative.split('/').none { it == ".." }) {
-                            "Unsafe path in model archive."
-                        }
-                        val output = File(staging, relative).canonicalFile
-                        require(output.path.startsWith(staging.canonicalPath + File.separator)) {
-                            "Unsafe path in model archive."
-                        }
-                        if (entry.isDirectory) {
-                            output.mkdirs()
-                        } else {
-                            output.parentFile?.mkdirs()
-                            FileOutputStream(output).use { out ->
-                                val buffer = ByteArray(64 * 1024)
-                                while (true) {
-                                    val count = zip.read(buffer)
-                                    if (count < 0) break
-                                    extractedBytes += count
-                                    require(extractedBytes <= 700L * 1024L * 1024L) {
-                                        "Speech model archive is larger than the 700 MB safety limit."
-                                    }
-                                    out.write(buffer, 0, count)
-                                }
-                            }
-                        }
-                        zip.closeEntry()
-                    }
-                }
-            }
-            val modelRoot = findModelRoot(staging)
-                ?: error("The archive does not contain a valid Vosk model (missing conf/model.conf or am/final.mdl).")
-            val normalized = File(root, "vosk-$language.ready")
-            normalized.deleteRecursively()
-            if (modelRoot == staging) {
-                if (!staging.renameTo(normalized)) {
-                    staging.copyRecursively(normalized, overwrite = true)
-                    staging.deleteRecursively()
-                }
-            } else {
-                modelRoot.copyRecursively(normalized, overwrite = true)
-            }
-            destination.deleteRecursively()
-            check(normalized.renameTo(destination)) { "Could not finish installing the speech model." }
-            destination
-        } catch (e: Exception) {
-            staging.deleteRecursively()
-            throw e
-        }
-    }
 
-    private fun findModelRoot(folder: File): File? {
-        if (File(folder, "conf/model.conf").isFile && File(folder, "am/final.mdl").isFile) return folder
-        return folder.walkTopDown().maxDepth(4).firstOrNull {
-            it.isDirectory && File(it, "conf/model.conf").isFile && File(it, "am/final.mdl").isFile
-        }
-    }
 }
