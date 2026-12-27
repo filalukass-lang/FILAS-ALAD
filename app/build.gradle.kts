@@ -149,10 +149,6 @@ dependencies {
     // OkHttp for the existing online WebSocket path (unchanged).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
-    // Legacy Vosk remains as a compatibility fallback for previously imported models.
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
-    implementation("com.alphacephei:vosk-android:0.3.75@aar")
-
     // sherpa-onnx runs the VoxNexus English ASR ONNX export and multilingual Whisper Base locally.
     implementation("com.github.k2-fsa.sherpa-onnx:sherpa-onnx:v2.0.4")
 
