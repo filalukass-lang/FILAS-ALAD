@@ -27,6 +27,20 @@ class OfflineSubtitleProcessor(
     private val onError: (Throwable) -> Unit,
     private val onPartialSubtitle: (String) -> Unit = {},
 ) : Closeable {
+    private class TranslationTask(
+        val isPartial: Boolean,
+        private val onDiscard: () -> Unit,
+        private val action: () -> Unit
+    ) : Runnable {
+        private val discarded = AtomicBoolean(false)
+
+        override fun run() = action()
+
+        fun discard() {
+            if (discarded.compareAndSet(false, true)) onDiscard()
+        }
+    }
+
     private val appContext = context.applicationContext
     private val store = OfflineModelStore(appContext)
     // Keep at most ~3 seconds of 100ms audio; live captions must prefer current speech.
@@ -43,18 +57,39 @@ class OfflineSubtitleProcessor(
         ArrayBlockingQueue<Runnable>(8),
         { r -> Thread(r, "VOXO-Offline-Translate").apply { isDaemon = true } },
         { task, executor ->
-            if (!executor.isShutdown) {
-                val dropped = executor.queue.poll()
-                if (executor.queue.offer(task)) {
-                    if (dropped != null) {
-                        Log.w(TAG, "Translation backlog full; dropped the oldest pending sentence")
-                        onStatus("Offline: překladač nestíhá, přeskočil starší repliku a zpracovává novější.")
-                    } else {
-                        Log.d(TAG, "Translation queue slot became available during rejection handling; kept the new sentence")
+            val incoming = task as? TranslationTask
+            if (executor.isShutdown) {
+                incoming?.discard()
+            } else {
+                // Prefer dropping stale interim work. Final sentence tasks are kept
+                // ahead of live partials and have their pending counter released if
+                // capacity forces an older final to be discarded.
+                var queuedPartial = executor.queue.firstOrNull {
+                    (it as? TranslationTask)?.isPartial == true
+                }
+                while (queuedPartial != null && executor.queue.remove(queuedPartial)) {
+                    (queuedPartial as? TranslationTask)?.discard()
+                    queuedPartial = executor.queue.firstOrNull {
+                        (it as? TranslationTask)?.isPartial == true
                     }
+                }
+
+                if (incoming?.isPartial == true) {
+                    Log.w(TAG, "Offline translation backlog contains final turns; dropped newest interim update")
+                    incoming.discard()
                 } else {
-                    Log.e(TAG, "Translation queue rejected a sentence")
-                    onStatus("Offline: fronta překladů je plná. Zkus kratší repliku nebo chvíli počkej.")
+                    val dropped = executor.queue.poll()
+                    (dropped as? TranslationTask)?.discard()
+                    if (executor.queue.offer(task)) {
+                        if (dropped != null) {
+                            Log.w(TAG, "Translation backlog full; discarded the oldest pending final sentence")
+                            onStatus("Offline: fronta překladů je plná; starší čekající replika byla přeskočena.")
+                        }
+                    } else {
+                        Log.e(TAG, "Translation queue rejected a final sentence")
+                        incoming?.discard()
+                        onStatus("Offline: fronta překladů je plná. Zkus chvíli počkat.")
+                    }
                 }
             }
         }
@@ -305,15 +340,21 @@ class OfflineSubtitleProcessor(
         }
         Log.d(TAG, "Queueing $language translation #$requestId for ${text.length} characters (partial=$isPartialAsr)")
 
-        translatorExecutor.execute {
+        translatorExecutor.execute(
+            TranslationTask(
+                isPartial = isPartialAsr,
+                onDiscard = {
+                    if (!isPartialAsr) finalTranslationsPending.decrementAndGet()
+                }
+            ) {
             if (!running.get()) {
                 if (!isPartialAsr) finalTranslationsPending.decrementAndGet()
-                return@execute
+                return@TranslationTask
             }
             if (isPartialAsr && (
                 partialRequestId != partialTranslationSequence.get() ||
                     finalTranslationsPending.get() > 0L
-            )) return@execute
+            )) return@TranslationTask
 
             if (isPartialAsr) {
                 activeTranslationRequestId.set(requestId)
@@ -384,7 +425,7 @@ class OfflineSubtitleProcessor(
                     finalTranslationsPending.decrementAndGet()
                 }
             }
-        }
+        })
     }
 
     private fun translateWithVoxNexus(text: String, onPartial: (String) -> Unit): String {
@@ -435,7 +476,9 @@ class OfflineSubtitleProcessor(
         audioInputWatchdogTask?.cancel(false)
         audioInputWatchdogTask = null
         translationWatchdog.shutdownNow()
-        translatorExecutor.shutdownNow()
+        translatorExecutor.shutdownNow().forEach { task ->
+            (task as? TranslationTask)?.discard()
+        }
         queue.clear()
 
         Thread({
