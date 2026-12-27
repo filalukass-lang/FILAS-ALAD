@@ -102,22 +102,15 @@
     <string name="offline_source_speech">Zdrojová řeč</string>
     <string name="offline_import_models">Import modelů (stačí jednou)</string>
     <string name="offline_import_translation">Importovat překladač VoxNexus Q4_0</string>
-    <string name="offline_import_english">Importovat anglický hlasový model Vosk</string>
-    <string name="offline_import_russian">Importovat ruský hlasový model Vosk</string>
-        <string name="offline_model_download_note">Nejprve stáhni překladač VoxNexus GGUF a potřebné soubory ASR English Zipformer nebo Russian Whisper. Starší ZIP modely Vosk zůstávají podporované. Modely se ukládají soukromě do telefonu.</string>
+        <string name="offline_model_download_note">Nejprve importuj překladač VoxNexus GGUF a potom ASR model pro zvolený jazyk. Anglický Zipformer používá čtyři soubory; ruský Whisper Base tři. Modely zůstávají uložené pouze v telefonu.</string>
     <string name="offline_translation_imported">Model VoxNexus byl importován.</string>
     <string name="offline_translation_import_failed">Import modelu selhal: %1$s</string>
-    <string name="offline_speech_imported">Model Vosk %1$s byl importován.</string>
-    <string name="offline_speech_import_failed">Import hlasového modelu selhal: %1$s</string>
 
 
     <string name="offline_translation_engine">Offline překladový engine</string>
     <string name="offline_engine_voxnexus">VoxNexus · rychlý</string>
-    <string name="offline_import_voxnexus_asr">Importovat anglický Zipformer ASR (vyber 4 soubory)</string>
+    <string name="offline_import_voxnexus_asr">Importovat anglický Zipformer ASR (~180 MiB · vyber 4 soubory)</string>
     <string name="offline_import_whisper_ru">Importovat ruský Whisper Base (vyber 3 soubory)</string>
-    <string name="offline_legacy_models">Kompatibilní / starší hlasové modely</string>
-    <string name="offline_import_legacy_vosk_en">Importovat starší anglický Vosk ZIP</string>
-    <string name="offline_import_legacy_vosk_ru">Importovat starší ruský Vosk ZIP</string>
     <string name="offline_asr_imported">Offline hlasový model byl importován.</string>
     <string name="offline_asr_import_failed">Import hlasového modelu selhal: %1$s</string>
 
