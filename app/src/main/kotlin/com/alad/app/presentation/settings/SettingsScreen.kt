@@ -340,6 +340,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                         Spacer(modifier = Modifier.height(16.dp))
 
                         val voiceGroups = listOf(
+                            stringResource(R.string.voice_category_original) to listOf(
+                                Triple("AUTO", stringResource(R.string.voice_auto), stringResource(R.string.voice_recommended))
+                            ),
                             stringResource(R.string.voice_category_film) to listOf(
                                 Triple("Algieba", stringResource(R.string.voice_algieba), stringResource(R.string.voice_gender_male)),
                                 Triple("Despina", stringResource(R.string.voice_despina), stringResource(R.string.voice_gender_female))
