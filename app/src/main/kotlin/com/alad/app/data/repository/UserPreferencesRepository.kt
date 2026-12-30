@@ -31,9 +31,10 @@ class UserPreferencesRepository(private val context: Context) {
         const val MODE_AUDIO_ONLY = "AUDIO_ONLY"       // Voice dubbing only
         const val MODE_SUBTITLE_ONLY = "SUBTITLE_ONLY" // Live subtitles only (silent mode)
 
-        // Use an expressive, supported Gemini synthetic voice by default rather
-        // than source-speaker matching, which the user found too restrained.
-        const val DEFAULT_VOICE = "Algieba"
+        // Gemini 4 Live Translate mirrors each source speaker's tone, pacing and
+        // pitch when no preset voice is configured. Keep preset voices available
+        // as an explicit choice, but use native speaker matching for new defaults.
+        const val DEFAULT_VOICE = "AUTO"
 
         // Six documented Gemini prebuilt voice IDs: three male and three female.
         val AVAILABLE_VOICES = listOf(
@@ -54,7 +55,7 @@ class UserPreferencesRepository(private val context: Context) {
             "Kira" -> "Laomedeia"
             "Knox" -> "Charon"
             "Fola" -> "Gacrux"
-            "AUTO" -> DEFAULT_VOICE
+            "AUTO" -> "AUTO"
             "Aoede" -> "Despina"
             "Kore" -> "Gacrux"
             "Puck" -> "Fenrir"
