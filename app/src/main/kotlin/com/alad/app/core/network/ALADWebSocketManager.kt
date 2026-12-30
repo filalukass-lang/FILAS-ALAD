@@ -157,7 +157,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
      */
     @Synchronized
     fun updateVoicePersona(voicePersona: String) {
-        val normalized = voicePersona.takeIf { it.isNotBlank() } ?: "Algieba"
+        val normalized = voicePersona.takeIf { it.isNotBlank() } ?: "AUTO"
         if (normalized == currentVoicePersona || manuallyDisconnected) return
 
         currentVoicePersona = normalized
@@ -570,7 +570,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     "Distinguish speakers from the audio and context; preserve who is speaking, who is " +
                     "being addressed, singular/plural address and each speaker's identity consistently. " +
                     voiceDeliveryInstruction +
-                    czechPronunciationInstruction +
+                    czechPronunciationInstruction + " " +
                     "Use natural spoken register appropriate to the scene, not forced slang. " +
                     "For live dubbing, do not treat an audio chunk boundary as a sentence boundary. " +
                     "Use the continuing conversation and all available utterance context. " +
