@@ -29,7 +29,7 @@
     <string name="close">Close</string>
 
     <string name="voice_persona">AI Voice Persona</string>
-    <string name="voice_persona_desc">Choose one expressive Gemini synthetic voice for the whole dubbing session.</string>
+    <string name="voice_persona_desc">AUTO preserves each speaker's vocal delivery. A synthetic preset uses one voice for everyone.</string>
     <string name="voice_category_original">Original speaker</string>
     <string name="voice_category_film">Film</string>
     <string name="voice_category_game">Game</string>
