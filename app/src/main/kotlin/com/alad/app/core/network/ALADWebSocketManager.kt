@@ -51,7 +51,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private var isSetupComplete = false
 
     @Volatile
-    private var currentVoicePersona = "Algieba"
+    private var currentVoicePersona = "AUTO"
 
     @Volatile
     private var currentTargetLang = "cs"
@@ -119,13 +119,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         apiKey: String,
         sourceLang: String,
         targetLang: String,
-        voicePersona: String = "Algieba",
+        voicePersona: String = "AUTO",
         dubbingMode: String = "HYBRID",
         targetDialect: String = ""
     ) {
         currentApiKey = apiKey
         currentTargetLang = targetLang
-        currentVoicePersona = voicePersona.takeIf { it.isNotBlank() } ?: "Algieba"
+        currentVoicePersona = voicePersona.takeIf { it.isNotBlank() } ?: "AUTO"
         currentTargetDialect = targetDialect
 
         manuallyDisconnected = false
@@ -541,38 +541,36 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                         ""
                     }
 
+                // A fixed preset is optional. When AUTO is selected, omit speechConfig
+                // entirely so Gemini 4 Live Translate can use its built-in per-speaker
+                // tone, pacing and pitch matching.
                 val voiceDeliveryInstruction =
-                    "Use the selected Gemini synthetic voice preset consistently for the whole session: " +
-                        "$voicePersona. Treat this preset as one stable, natural voice identity, not as " +
-                        "an instruction to impersonate the original speaker. Do not imitate or copy the " +
-                        "source speaker's vocal identity, timbre, pitch, accent, age, gender, raspiness, " +
-                        "breathiness, cadence, rhythm, or distinctive vocal habits. Do not perform " +
-                        "character-by-character impressions or attempt voice cloning. " +
-                        "Convey the meaning and broad emotion of each line with subtle, believable " +
-                        "changes in warmth, emphasis and energy, while keeping the selected voice " +
-                        "recognizable and relaxed. Avoid exaggerated acting, dramatic pitch swings, " +
-                        "forced shouting, artificial whispers, or an overexcited announcer delivery. " +
-                        "Use comfortable conversational pacing and smooth, connected speech. " +
-                        "Differentiate speakers through their words and conversational roles, not by " +
-                        "changing into imitations of their voices. " +
-                        czechPronunciationInstruction
+                    if (voicePersona.equals("AUTO", ignoreCase = true)) {
+                        ""
+                    } else {
+                        "Use the selected Gemini preset voice $voicePersona consistently for all speakers. " +
+                            "Keep the preset identity stable while preserving each line's emotional intent " +
+                            "and intensity through natural translated phrasing. Do not flatten expressive " +
+                            "dialogue into neutral narration or exaggerate emotion. "
+                    }
 
                 val baseTranslationInstruction =
                     "You are a professional real-time interpreter. Translate the spoken content faithfully " +
                     "into the selected target language. Preserve meaning, speaker intent, names, facts, " +
-                    "emotion, humor, sarcasm and conversational rhythm. Do not summarize, explain, add " +
-                    "information, or translate word-for-word. Rebuild sentence structure naturally for " +
-                    "a native speaker. Keep wording concise for live dubbing without dropping meaning. " +
+                    "humor, sarcasm and conversational rhythm. Treat audible emotional intent as part of " +
+                    "the meaning: preserve whether a line is neutral, amused, excited, frustrated, angry, " +
+                    "worried, sad, frightened, reassuring, intimate, sarcastic, ironic, uncertain or urgent. " +
+                    "Keep the same emotional intensity and preserve changes in emotion across the exchange. " +
+                    "Do not flatten expressive dialogue into neutral narration, but do not exaggerate, invent " +
+                    "or add emotion that is not supported by the source. Reflect emotional intent through " +
+                    "natural target-language wording, register, emphasis, interjections and sentence rhythm. " +
+                    "Do not add emotion labels, stage directions or explanatory notes. Do not summarize, " +
+                    "explain, add information or translate word-for-word. Rebuild sentence structure naturally " +
+                    "for a native speaker. Keep wording concise for live dubbing without dropping meaning. " +
                     "Distinguish speakers from the audio and context; preserve who is speaking, who is " +
-                    "being addressed, singular/plural address, and each speaker's identity consistently. " +
-                    "Infer the emotion and intention of each line from its words, context and delivery. " +
-                    "Express that emotion mainly through natural wording and restrained, believable vocal " +
-                    "expression. Do not reproduce the source speaker's acoustic qualities, vocal mannerisms, " +
-                    "accent, pitch pattern, cadence or exact timing. Keep delivery fluid and conversational, " +
-                    "with no exaggerated character acting or speaker impersonation. " +
-                    "Keep the selected synthetic voice consistent across speakers; distinguish speakers " +
-                    "through context and wording rather than imitated voices. " +
+                    "being addressed, singular/plural address and each speaker's identity consistently. " +
                     voiceDeliveryInstruction +
+                    czechPronunciationInstruction +
                     "Use natural spoken register appropriate to the scene, not forced slang. " +
                     "For live dubbing, do not treat an audio chunk boundary as a sentence boundary. " +
                     "Use the continuing conversation and all available utterance context. " +
