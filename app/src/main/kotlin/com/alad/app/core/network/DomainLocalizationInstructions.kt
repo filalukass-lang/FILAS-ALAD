@@ -17,8 +17,25 @@ internal object DomainLocalizationInstructions {
             "en" -> ENGLISH_GLOSSARY
             else -> return ""
         }
+        if (code == "cs") return CZECH_LIVE_DIALOGUE_GUIDANCE
         return DOMAIN_ROUTING + "\n\n" + CULTURAL_HUMOUR + "\n\n" + glossary
     }
+
+    private val CZECH_LIVE_DIALOGUE_GUIDANCE = """
+        LIVE CONVERSATION AND ENTERTAINMENT
+        - Treat interviews, talk shows, podcasts, panel discussions and spontaneous
+          conversations as real dialogue, not narration or a written article.
+        - Preserve intelligible questions, answers, short reactions, interruptions,
+          asides and speaker changes. Do not summarize a sequence of turns.
+        - Keep host and guest voices distinct. Resolve references from the ongoing
+          exchange; never invent a speaker, joke, fact or punchline.
+        - Translate wordplay, teasing, sarcasm and cultural references by their
+          intended meaning in natural Czech. Keep the joke's target and tone.
+        - Use concise, fluent spoken Czech. Do not force slang where the speaker is
+          neutral, and do not flatten lively speech into formal narration.
+        - Apply the detailed Czech grammar, idiom and domain rules in the native
+          Czech profile. Choose specialist terms only when context supports them.
+    """.trimIndent()
 
     private val DOMAIN_ROUTING = """
         DOMAIN RECOGNITION — APPLY ONLY WHEN THE SPOKEN CONTEXT SUPPORTS IT
