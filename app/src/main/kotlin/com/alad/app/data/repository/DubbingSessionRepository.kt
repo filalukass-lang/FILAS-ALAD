@@ -186,10 +186,14 @@ object DubbingSessionRepository {
                 floatingSubtitlePageIndex++
                 publishFloatingSubtitlePage()
                 scheduleFloatingSubtitleAdvance()
-            } else {
-                // Clear after the last page even if the provider omits turnComplete.
-                // New text arriving before this timeout restarts the page timer.
+            } else if (isNewTurn) {
+                // The final page stays visible for its normal reading time after the
+                // provider closes the turn (or the idle fallback marks it complete).
                 clearFloatingSubtitlePages()
+            } else {
+                // Speech is still arriving but no later page exists yet. Keep the
+                // latest page visible and resume paging when another delta arrives.
+                floatingSubtitlePageJob = null
             }
         }
     }
@@ -234,7 +238,9 @@ object DubbingSessionRepository {
         if (!advancePages) {
             floatingSubtitlePageJob?.cancel()
             floatingSubtitlePageJob = null
-        } else if (startsNewTurn || currentPage != previousPage || floatingSubtitlePageJob?.isActive != true) {
+        } else if (startsNewTurn || floatingSubtitlePageJob?.isActive != true) {
+            // Do not restart the reading timer for every partial text update.
+            // The currently visible page updates immediately; its timer remains stable.
             scheduleFloatingSubtitleAdvance()
         }
     }
@@ -293,9 +299,9 @@ object DubbingSessionRepository {
             updatedTurnText
         }
 
-        // Keep one coherent live caption visible while streamed text is still arriving.
-        // Automatic page changes begin on turnComplete (or the idle timeout fallback).
-        updateFloatingSubtitlePages(updatedTurnText, startsNewTurn, advancePages = false)
+        // Page through long live turns, but keep the final available page visible
+        // until more text arrives or the turn/idle fallback marks the utterance complete.
+        updateFloatingSubtitlePages(updatedTurnText, startsNewTurn)
         scheduleTranslatedSubtitleClear()
     }
 
