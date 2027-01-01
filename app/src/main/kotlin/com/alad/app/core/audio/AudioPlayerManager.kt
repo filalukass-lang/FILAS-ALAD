@@ -219,6 +219,10 @@ class AudioPlayerManager(private val context: Context) {
                 AudioTrack.ERROR_DEAD_OBJECT
             }
 
+            // The generation may have changed while AudioTrack.write was returning.
+            // Do not recreate a track or retry a chunk that has already been interrupted.
+            if (!isStillCurrent()) return
+
             when {
                 written > 0 -> {
                     offset += written
