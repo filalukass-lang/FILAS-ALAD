@@ -20,6 +20,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class AudioPlayerManager(private val context: Context) {
+    private data class QueuedAudioChunk(
+        val pcmData: ByteArray,
+        val isStillCurrent: () -> Boolean
+    )
+
     @Volatile
     private var audioTrack: AudioTrack? = null
 
@@ -29,7 +34,7 @@ class AudioPlayerManager(private val context: Context) {
     private val playerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     // Preserve the order of generated speech. A bounded suspending queue applies
     // backpressure instead of silently deleting the beginning of spoken phrases.
-    private val audioChannel = Channel<ByteArray>(capacity = MAX_QUEUED_AUDIO_CHUNKS)
+    private val audioChannel = Channel<QueuedAudioChunk>(capacity = MAX_QUEUED_AUDIO_CHUNKS)
     private var playbackJob: Job? = null
 
     private var initialMusicVolume: Int = -1
@@ -86,15 +91,15 @@ class AudioPlayerManager(private val context: Context) {
         }
 
         playbackJob = playerScope.launch {
-            for (chunk in audioChannel) {
-                if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
-                    continue
-                }
+            for (queuedChunk in audioChannel) {
+                if (!queuedChunk.isStillCurrent()) continue
+                val chunk = queuedChunk.pcmData
+                if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) continue
 
                 try {
                     // Keep the model's PCM untouched. AudioTrack applies the selected
                     // dubbing volume exactly once through setVolume().
-                    writeChunk(chunk)
+                    writeChunk(chunk, queuedChunk.isStillCurrent)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -188,7 +193,7 @@ class AudioPlayerManager(private val context: Context) {
         }
     }
 
-    private suspend fun writeChunk(data: ByteArray) {
+    private suspend fun writeChunk(data: ByteArray, isStillCurrent: () -> Boolean) {
         var track = ensureAudioTrack() ?: run {
             Log.w(TAG, "AudioTrack unavailable; dropping stale translated audio chunk")
             return
@@ -198,14 +203,17 @@ class AudioPlayerManager(private val context: Context) {
         var lastProgressAt = SystemClock.elapsedRealtime()
         var recoveryAttempts = 0
 
-        while (offset < data.size && playerScope.isActive) {
+        while (offset < data.size && playerScope.isActive && isStillCurrent()) {
             val written = try {
-                track.write(
-                    data,
-                    offset,
-                    data.size - offset,
-                    AudioTrack.WRITE_NON_BLOCKING
-                )
+                synchronized(trackLock) {
+                    if (!isStillCurrent()) return
+                    track.write(
+                        data,
+                        offset,
+                        data.size - offset,
+                        AudioTrack.WRITE_NON_BLOCKING
+                    )
+                }
             } catch (e: Exception) {
                 Log.e(TAG, "AudioTrack write threw an exception", e)
                 AudioTrack.ERROR_DEAD_OBJECT
@@ -263,14 +271,40 @@ class AudioPlayerManager(private val context: Context) {
         }
     }
 
-    suspend fun playAudioData(data: ByteArray) {
-        if (!isStarted || data.isEmpty()) return
+    suspend fun playAudioData(data: ByteArray, isStillCurrent: () -> Boolean) {
+        if (!isStarted || data.isEmpty() || !isStillCurrent()) return
         try {
-            audioChannel.send(data)
+            audioChannel.send(QueuedAudioChunk(data, isStillCurrent))
         } catch (_: kotlinx.coroutines.channels.ClosedSendChannelException) {
             // Normal during shutdown: do not report a player stop as an audio failure.
             Log.d(TAG, "Audio output queue closed while stopping the player")
         }
+    }
+
+    /**
+     * Drops queued and already-written-but-not-presented PCM after Gemini interrupts
+     * the turn. The same lock guards non-blocking writes and the hardware flush.
+     */
+    fun flushPendingAudio() {
+        var removedChunks = 0
+        while (true) {
+            val result = audioChannel.tryReceive()
+            if (result.isSuccess) removedChunks++ else break
+        }
+
+        synchronized(trackLock) {
+            val track = audioTrack
+            if (track != null && isStarted) {
+                try {
+                    track.pause()
+                    track.flush()
+                    track.play()
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not flush interrupted translated audio", e)
+                }
+            }
+        }
+        Log.i(TAG, "Flushed interrupted translated audio; removedQueueChunks=$removedChunks")
     }
 
     fun setDubbingAudio(volume: Float, isMuted: Boolean) {

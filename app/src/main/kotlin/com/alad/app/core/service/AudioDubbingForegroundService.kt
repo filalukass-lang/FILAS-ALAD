@@ -291,11 +291,17 @@ class AudioDubbingForegroundService : Service() {
                     DubbingSessionRepository.onTurnComplete()
                 }
 
+                webSocketManager?.onOutputInterrupted = {
+                    // This callback belongs to the online Gemini path only.
+                    audioPlayerManager?.flushPendingAudio()
+                    DubbingSessionRepository.clearSubtitle()
+                }
+
                 val activeDubbingMode = AtomicReference(dubbingMode)
 
-                webSocketManager?.onBinaryMessageReceived = { audioChunk ->
+                webSocketManager?.onBinaryMessageReceived = { audioChunk, isStillCurrent ->
                     if (activeDubbingMode.get() != UserPreferencesRepository.MODE_SUBTITLE_ONLY) {
-                        audioPlayerManager?.playAudioData(audioChunk)
+                        audioPlayerManager?.playAudioData(audioChunk, isStillCurrent)
                     }
                 }
 

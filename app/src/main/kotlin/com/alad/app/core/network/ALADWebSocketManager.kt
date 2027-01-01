@@ -22,10 +22,11 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Volatile
     private var webSocket: WebSocket? = null
 
-    var onBinaryMessageReceived: (suspend (ByteArray) -> Unit)? = null
+    var onBinaryMessageReceived: (suspend (ByteArray, () -> Boolean) -> Unit)? = null
     var onTextMessageReceived: ((String) -> Unit)? = null
     var onSourceTextReceived: ((String) -> Unit)? = null
     var onTurnComplete: (() -> Unit)? = null
+    var onOutputInterrupted: (() -> Unit)? = null
     var onStatusChanged: ((String) -> Unit)? = null
 
     companion object {
@@ -85,13 +86,19 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         val pcmData: ByteArray
     )
 
+    private data class QueuedOutputAudio(
+        val base64Data: String,
+        val generation: Long
+    )
+
     private val inputAudioGeneration = java.util.concurrent.atomic.AtomicLong(0L)
+    private val outputAudioGeneration = java.util.concurrent.atomic.AtomicLong(0L)
 
     @Volatile
     private var inputAudioChannel: Channel<QueuedInputAudio>? = null
 
     @Volatile
-    private var outputAudioDecodeChannel: Channel<String>? = null
+    private var outputAudioDecodeChannel: Channel<QueuedOutputAudio>? = null
 
     private var inputAudioScope: CoroutineScope? = null
     private var inputAudioSenderJob: Job? = null
@@ -287,89 +294,88 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 ?: json.optJSONObject("server_content")
 
             if (serverContent != null) {
-                // Publish text immediately. The old order decoded potentially large
-                // Base64 audio parts first, delaying the first subtitle on the UI.
-                val outputTranscription = serverContent.optJSONObject("outputTranscription")
-                    ?: serverContent.optJSONObject("output_transcription")
-                val canonicalTranslatedText = outputTranscription?.optString("text", "").orEmpty()
-                val hasCanonicalOutputTranscription = canonicalTranslatedText.isNotEmpty()
+                val interrupted = serverContent.optBoolean("interrupted", false)
+                if (interrupted) {
+                    // Invalidate queued and in-flight PCM before accepting output from
+                    // the next turn. The player also flushes bytes already in AudioTrack.
+                    flushOutputAudioForInterruption()
+                    onOutputInterrupted?.invoke()
+                }
 
-                val modelTurn = serverContent.optJSONObject("modelTurn")
-                    ?: serverContent.optJSONObject("model_turn")
-                val parts = modelTurn?.optJSONArray("parts")
-                val fallbackTextChunks = mutableListOf<String>()
+                // Preserve any source transcript carried by the interruption message.
+                val inputTranscription = serverContent.optJSONObject("inputTranscription")
+                    ?: serverContent.optJSONObject("input_transcription")
+                val sourceText = inputTranscription?.optString("text", "").orEmpty()
+                if (sourceText.isNotEmpty()) onSourceTextReceived?.invoke(sourceText)
 
-                // Collect optional text parts before touching any audio payload.
-                if (parts != null && !hasCanonicalOutputTranscription) {
-                    for (i in 0 until parts.length()) {
-                        val part = parts.getJSONObject(i)
-                        if (part.has("text")) {
-                            val textDelta = part.optString("text", "")
-                            if (textDelta.isNotEmpty()) {
-                                fallbackTextChunks += textDelta
+                // Never publish leftover generated text/audio from the cancelled turn.
+                if (!interrupted) {
+                    val outputTranscription = serverContent.optJSONObject("outputTranscription")
+                        ?: serverContent.optJSONObject("output_transcription")
+                    val canonicalTranslatedText = outputTranscription?.optString("text", "").orEmpty()
+                    val hasCanonicalOutputTranscription = canonicalTranslatedText.isNotEmpty()
+
+                    val modelTurn = serverContent.optJSONObject("modelTurn")
+                        ?: serverContent.optJSONObject("model_turn")
+                    val parts = modelTurn?.optJSONArray("parts")
+                    val fallbackTextChunks = mutableListOf<String>()
+
+                    if (parts != null && !hasCanonicalOutputTranscription) {
+                        for (i in 0 until parts.length()) {
+                            val part = parts.getJSONObject(i)
+                            if (part.has("text")) {
+                                val textDelta = part.optString("text", "")
+                                if (textDelta.isNotEmpty()) fallbackTextChunks += textDelta
                             }
                         }
                     }
-                }
 
-                if (hasCanonicalOutputTranscription) {
-                    if (!firstOutputTextReceived) {
-                        firstOutputTextReceived = true
-                        val now = android.os.SystemClock.elapsedRealtime()
-                        val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
-                        Log.i(TAG, "First translated subtitle received after " + latency + "ms")
-                    }
-                    onTextMessageReceived?.invoke(canonicalTranslatedText)
-                } else {
-                    fallbackTextChunks.forEach { textDelta ->
+                    if (hasCanonicalOutputTranscription) {
                         if (!firstOutputTextReceived) {
                             firstOutputTextReceived = true
                             val now = android.os.SystemClock.elapsedRealtime()
                             val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
                             Log.i(TAG, "First translated subtitle received after " + latency + "ms")
                         }
-                        onTextMessageReceived?.invoke(textDelta)
+                        onTextMessageReceived?.invoke(canonicalTranslatedText)
+                    } else {
+                        fallbackTextChunks.forEach { textDelta ->
+                            if (!firstOutputTextReceived) {
+                                firstOutputTextReceived = true
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
+                                Log.i(TAG, "First translated subtitle received after " + latency + "ms")
+                            }
+                            onTextMessageReceived?.invoke(textDelta)
+                        }
                     }
-                }
 
-                val inputTranscription = serverContent.optJSONObject("inputTranscription")
-                    ?: serverContent.optJSONObject("input_transcription")
-                val sourceText = inputTranscription?.optString("text", "").orEmpty()
-                if (sourceText.isNotEmpty()) {
-                    onSourceTextReceived?.invoke(sourceText)
-                }
-
-                // Only after captions have been handed off, decode/enqueue translated
-                // PCM. The audio path itself is unchanged and remains streaming.
-                if (parts != null) {
-                    for (i in 0 until parts.length()) {
-                        val part = parts.getJSONObject(i)
-                        val inlineData = part.optJSONObject("inlineData")
-                            ?: part.optJSONObject("inline_data")
-                        if (inlineData != null) {
-                            val base64Data = inlineData.optString("data", "")
-                            if (base64Data.isNotEmpty()) {
-                                if (!firstOutputAudioReceived) {
-                                    firstOutputAudioReceived = true
-                                    val now = android.os.SystemClock.elapsedRealtime()
-                                    val fromSessionStart = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
-                                    val fromFirstInput = if (firstInputAudioSentAtMs > 0L) now - firstInputAudioSentAtMs else -1L
-                                    Log.i(TAG, "First translated audio received: session=" + fromSessionStart + "ms, afterFirstInput=" + fromFirstInput + "ms")
+                    if (parts != null) {
+                        for (i in 0 until parts.length()) {
+                            val part = parts.getJSONObject(i)
+                            val inlineData = part.optJSONObject("inlineData")
+                                ?: part.optJSONObject("inline_data")
+                            if (inlineData != null) {
+                                val base64Data = inlineData.optString("data", "")
+                                if (base64Data.isNotEmpty()) {
+                                    if (!firstOutputAudioReceived) {
+                                        firstOutputAudioReceived = true
+                                        val now = android.os.SystemClock.elapsedRealtime()
+                                        val fromSessionStart = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
+                                        val fromFirstInput = if (firstInputAudioSentAtMs > 0L) now - firstInputAudioSentAtMs else -1L
+                                        Log.i(TAG, "First translated audio received: session=" + fromSessionStart + "ms, afterFirstInput=" + fromFirstInput + "ms")
+                                    }
+                                    enqueueTranslatedAudio(base64Data)
                                 }
-                                // Decode Base64 on the dedicated serial worker, not the
-                                // OkHttp WebSocket listener thread.
-                                enqueueTranslatedAudio(base64Data)
                             }
                         }
                     }
                 }
 
-                val turnComplete = serverContent.optBoolean("turnComplete", false)
-                    || serverContent.optBoolean("turn_complete", false)
-                if (turnComplete) {
-                    onTurnComplete?.invoke()
-                }
-            } else if (json.has("setupComplete") || json.has("setup_complete")) {
+                val turnComplete = serverContent.optBoolean("turnComplete", false) ||
+                    serverContent.optBoolean("turn_complete", false)
+                if (turnComplete) onTurnComplete?.invoke()
+            }            } else if (json.has("setupComplete") || json.has("setup_complete")) {
                 var reconnectAfterFlush = false
                 synchronized(audioQueueLock) {
                     // Flush the short pending window in order. Keep setup marked unavailable
@@ -637,7 +643,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         )
         // Do not discard older translated speech if decoding briefly falls behind.
         // The downstream suspending player queue provides bounded backpressure.
-        val outputChannel = Channel<String>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
+        val outputChannel = Channel<QueuedOutputAudio>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         inputAudioChannel = channel
@@ -656,11 +662,18 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             }
         }
         outputAudioDecodeJob = scope.launch {
-            for (base64Audio in outputChannel) {
+            for (queuedAudio in outputChannel) {
+                if (queuedAudio.generation != outputAudioGeneration.get()) continue
                 try {
-                    val audioBytes = Base64.decode(base64Audio, Base64.DEFAULT)
-                    if (audioBytes.isNotEmpty() && !manuallyDisconnected) {
-                        onBinaryMessageReceived?.invoke(audioBytes)
+                    val audioBytes = Base64.decode(queuedAudio.base64Data, Base64.DEFAULT)
+                    if (
+                        audioBytes.isNotEmpty() &&
+                        !manuallyDisconnected &&
+                        queuedAudio.generation == outputAudioGeneration.get()
+                    ) {
+                        onBinaryMessageReceived?.invoke(audioBytes) {
+                            queuedAudio.generation == outputAudioGeneration.get()
+                        }
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not decode streamed translated audio part", e)
@@ -673,6 +686,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Synchronized
     private fun stopInputAudioPipeline() {
         inputAudioGeneration.incrementAndGet()
+        outputAudioGeneration.incrementAndGet()
         inputAudioChannel?.close()
         inputAudioChannel = null
         outputAudioDecodeChannel?.close()
@@ -687,10 +701,27 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     private fun enqueueTranslatedAudio(base64Audio: String) {
         val channel = outputAudioDecodeChannel ?: return
-        val result = channel.trySend(base64Audio)
+        val queuedAudio = QueuedOutputAudio(
+            base64Data = base64Audio,
+            generation = outputAudioGeneration.get()
+        )
+        val result = channel.trySend(queuedAudio)
         if (result.isFailure) {
             Log.e(TAG, "Translated audio decode queue is full or closed; output part could not be queued")
         }
+    }
+
+    private fun flushOutputAudioForInterruption() {
+        val newGeneration = outputAudioGeneration.incrementAndGet()
+        var removedParts = 0
+        val channel = outputAudioDecodeChannel
+        if (channel != null) {
+            while (true) {
+                val result = channel.tryReceive()
+                if (result.isSuccess) removedParts++ else break
+            }
+        }
+        Log.i(TAG, "Gemini interrupted output; generation=$newGeneration, clearedDecodeParts=$removedParts")
     }
 
     fun sendAudioData(pcmData: ByteArray) {
