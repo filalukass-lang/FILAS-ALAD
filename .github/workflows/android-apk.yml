@@ -3,6 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
+    # Include isolated fix branches so the QA APK is validated without merging into stable.
     branches:
       - main
       - "ci/**"
