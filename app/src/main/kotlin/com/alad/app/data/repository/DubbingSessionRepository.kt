@@ -203,7 +203,6 @@ object DubbingSessionRepository {
         startsNewTurn: Boolean,
         advancePages: Boolean = true
     ) {
-        val previousPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
         if (startsNewTurn) {
             floatingSubtitlePageJob?.cancel()
             floatingSubtitlePageJob = null
@@ -229,7 +228,6 @@ object DubbingSessionRepository {
         }
 
         floatingSubtitlePageIndex = floatingSubtitlePageIndex.coerceIn(0, floatingSubtitlePages.lastIndex)
-        val currentPage = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
         publishFloatingSubtitlePage()
 
         // During offline generation keep the current page visible while the model
