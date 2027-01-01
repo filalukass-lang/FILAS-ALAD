@@ -116,6 +116,11 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     @Volatile
     private var firstOutputTextReceived = false
 
+    // After an interruption, suppress any late fragments from the cancelled
+    // generation until Live API confirms that turn has completed.
+    @Volatile
+    private var ignoringOutputUntilTurnComplete = false
+
     /**
      * Starts a new Gemini Live session. Source language is intentionally left to
      * automatic detection by the Live Translate model.
@@ -142,6 +147,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         firstInputAudioSentAtMs = 0L
         firstOutputAudioReceived = false
         firstOutputTextReceived = false
+        ignoringOutputUntilTurnComplete = false
         cancelPendingReconnect()
 
         val previousSocket = webSocket
@@ -300,9 +306,10 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 if (interrupted) {
                     // Invalidate queued and in-flight PCM before accepting output from
                     // the next turn. The player also flushes bytes already in AudioTrack.
+                    ignoringOutputUntilTurnComplete = true
                     flushOutputAudioForInterruption()
                     onOutputInterrupted?.invoke()
-                    if (turnComplete) onTurnComplete?.invoke()
+                    Log.i(TAG, "Waiting for interrupted Gemini turn to close before accepting new output")
                 }
 
                 // Preserve any source transcript carried by the interruption message.
@@ -312,7 +319,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 if (sourceText.isNotEmpty()) onSourceTextReceived?.invoke(sourceText)
 
                 // Never publish leftover generated text/audio from the cancelled turn.
-                if (!interrupted) {
+                val suppressCancelledOutput = interrupted || ignoringOutputUntilTurnComplete
+                if (!suppressCancelledOutput) {
                     val outputTranscription = serverContent.optJSONObject("outputTranscription")
                         ?: serverContent.optJSONObject("output_transcription")
                     val canonicalTranslatedText = outputTranscription?.optString("text", "").orEmpty()
@@ -375,7 +383,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     }
                 }
 
-                if (!interrupted && turnComplete) onTurnComplete?.invoke()
+                if (turnComplete) {
+                    onTurnComplete?.invoke()
+                    if (ignoringOutputUntilTurnComplete) {
+                        ignoringOutputUntilTurnComplete = false
+                        Log.i(TAG, "Interrupted Gemini turn closed; subsequent output is enabled")
+                    }
+                }
             } else if (json.has("setupComplete") || json.has("setup_complete")) {
                 var reconnectAfterFlush = false
                 synchronized(audioQueueLock) {
@@ -695,6 +709,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private fun stopInputAudioPipeline() {
         inputAudioGeneration.incrementAndGet()
         outputAudioGeneration.incrementAndGet()
+        ignoringOutputUntilTurnComplete = false
         inputAudioChannel?.close()
         inputAudioChannel = null
         outputAudioDecodeChannel?.close()
