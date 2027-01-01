@@ -38,7 +38,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
+fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}, onDiagnosticsClick: () -> Unit = {}) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val apiKey by viewModel.userApiKey.collectAsState()
@@ -733,6 +733,13 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit = {}) {
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
+
+                OutlinedButton(
+                    onClick = onDiagnosticsClick,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Diagnostika zpoždění dabingu")
+                }
 
                 // Save Settings Button
                 val interactionSource = remember { MutableInteractionSource() }

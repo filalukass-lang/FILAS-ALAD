@@ -25,12 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.alad.app.core.locale.AppLanguageManager
+import com.alad.app.core.diagnostics.VoxoLatencyDiagnostics
 import com.alad.app.core.service.AudioDubbingForegroundService
 import com.alad.app.offline.OfflineModelStore
 import com.alad.app.data.repository.UserPreferencesRepository
 import com.alad.app.presentation.main.MainScreen
 import com.alad.app.presentation.main.MainViewModel
 import com.alad.app.presentation.main.MainViewModelFactory
+import com.alad.app.presentation.diagnostics.DiagnosticsScreen
 import com.alad.app.presentation.settings.SettingsScreen
 import com.alad.app.presentation.settings.SettingsViewModel
 import com.alad.app.presentation.settings.SettingsViewModelFactory
@@ -44,6 +46,31 @@ class MainActivity : ComponentActivity() {
     private lateinit var mainViewModel: MainViewModel
     private val offlineModelStore by lazy { OfflineModelStore(applicationContext) }
     private var offlineModelStatus by mutableStateOf("Kontroluji offline modely…")
+    private var pendingDiagnosticsReport: String? = null
+
+    private val diagnosticsDocumentLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/csv")
+    ) { uri ->
+        val report = pendingDiagnosticsReport
+        pendingDiagnosticsReport = null
+        if (uri != null && !report.isNullOrBlank()) {
+            lifecycleScope.launch(Dispatchers.IO) {
+                val result = runCatching {
+                    val output = contentResolver.openOutputStream(uri)
+                        ?: error("Soubor se nepodařilo otevřít pro zápis.")
+                    output.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+                }
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    val message = if (result.isSuccess) {
+                        "Diagnostika byla uložena."
+                    } else {
+                        "Uložení diagnostiky selhalo: " + result.exceptionOrNull()?.message
+                    }
+                    Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
     
     private val screenCaptureLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -157,12 +184,38 @@ class MainActivity : ComponentActivity() {
                             )
                             SettingsScreen(
                                 viewModel = settingsViewModel,
-                                onBack = { currentScreen = "MAIN" }
+                                onBack = { currentScreen = "MAIN" },
+                                onDiagnosticsClick = { currentScreen = "DIAGNOSTICS" }
+                            )
+                        }
+                        "DIAGNOSTICS" -> {
+                            DiagnosticsScreen(
+                                onBack = { currentScreen = "SETTINGS" },
+                                onStart = { VoxoLatencyDiagnostics.start(applicationContext) },
+                                onStop = { VoxoLatencyDiagnostics.stop() },
+                                onExport = { exportLatencyDiagnostics() }
                             )
                         }
                     }
                 }
             }
+        }
+    }
+
+    private fun exportLatencyDiagnostics() {
+        lifecycleScope.launch {
+            VoxoLatencyDiagnostics.stop()
+            val report = VoxoLatencyDiagnostics.readCompletedReport()
+            if (report.isNullOrBlank()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Diagnostický soubor není k dispozici. Nejdřív spusť měření.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+            pendingDiagnosticsReport = report
+            diagnosticsDocumentLauncher.launch("VOXO-diagnostika-" + System.currentTimeMillis() + ".csv")
         }
     }
 

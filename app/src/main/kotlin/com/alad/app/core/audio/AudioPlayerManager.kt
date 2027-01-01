@@ -7,6 +7,7 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.SystemClock
 import android.util.Log
+import com.alad.app.core.diagnostics.VoxoLatencyDiagnostics
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -87,6 +88,7 @@ class AudioPlayerManager(private val context: Context) {
 
         playbackJob = playerScope.launch {
             for (chunk in audioChannel) {
+                VoxoLatencyDiagnostics.recordPlayerDequeued(chunk.size.toLong())
                 if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) {
                     continue
                 }
@@ -189,85 +191,93 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private suspend fun writeChunk(data: ByteArray) {
-        var track = ensureAudioTrack() ?: run {
-            Log.w(TAG, "AudioTrack unavailable; dropping stale translated audio chunk")
-            return
-        }
-
-        var offset = 0
-        var lastProgressAt = SystemClock.elapsedRealtime()
-        var recoveryAttempts = 0
-
-        while (offset < data.size && playerScope.isActive) {
-            val written = try {
-                track.write(
-                    data,
-                    offset,
-                    data.size - offset,
-                    AudioTrack.WRITE_NON_BLOCKING
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "AudioTrack write threw an exception", e)
-                AudioTrack.ERROR_DEAD_OBJECT
+        val writeStartedAtMs = SystemClock.elapsedRealtime()
+        var totalWritten = 0
+        try {
+            var track = ensureAudioTrack() ?: run {
+                Log.w(TAG, "AudioTrack unavailable; dropping stale translated audio chunk")
+                return
             }
 
-            when {
-                written > 0 -> {
-                    offset += written
-                    recoveryAttempts = 0
-                    lastProgressAt = SystemClock.elapsedRealtime()
-                    if (!firstOutputWriteLogged) {
-                        firstOutputWriteLogged = true
-                        val firstWriteDelay = if (playbackStartedAtMs > 0L) {
-                            lastProgressAt - playbackStartedAtMs
-                        } else {
-                            -1L
-                        }
-                        Log.i(TAG, "First translated PCM reached AudioTrack after " + firstWriteDelay + "ms")
-                    }
+            var offset = 0
+            var lastProgressAt = SystemClock.elapsedRealtime()
+            var recoveryAttempts = 0
+
+            while (offset < data.size && playerScope.isActive) {
+                val written = try {
+                    track.write(data, offset, data.size - offset, AudioTrack.WRITE_NON_BLOCKING)
+                } catch (e: Exception) {
+                    Log.e(TAG, "AudioTrack write threw an exception", e)
+                    AudioTrack.ERROR_DEAD_OBJECT
                 }
 
-                written == 0 -> {
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastProgressAt >= WRITE_STALL_TIMEOUT_MS) {
+                when {
+                    written > 0 -> {
+                        offset += written
+                        totalWritten = offset
+                        recoveryAttempts = 0
+                        lastProgressAt = SystemClock.elapsedRealtime()
+                        if (!firstOutputWriteLogged) {
+                            firstOutputWriteLogged = true
+                            val firstWriteDelay = if (playbackStartedAtMs > 0L) {
+                                lastProgressAt - playbackStartedAtMs
+                            } else {
+                                -1L
+                            }
+                            Log.i(TAG, "First translated PCM reached AudioTrack after " + firstWriteDelay + "ms")
+                        }
+                    }
+                    written == 0 -> {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastProgressAt >= WRITE_STALL_TIMEOUT_MS) {
+                            if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) {
+                                Log.e(TAG, "AudioTrack remained stalled after $recoveryAttempts recoveries; dropping stale chunk")
+                                return
+                            }
+                            track = recreateAudioTrack(track) ?: return
+                            recoveryAttempts++
+                            lastProgressAt = now
+                        } else {
+                            delay(WRITE_RETRY_DELAY_MS)
+                        }
+                    }
+                    written == AudioTrack.ERROR_DEAD_OBJECT -> {
                         if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) {
-                            Log.e(TAG, "AudioTrack remained stalled after $recoveryAttempts recoveries; dropping stale chunk")
+                            Log.e(TAG, "AudioTrack died after $recoveryAttempts recoveries; dropping stale chunk")
                             return
                         }
                         track = recreateAudioTrack(track) ?: return
                         recoveryAttempts++
-                        lastProgressAt = now
-                    } else {
-                        delay(WRITE_RETRY_DELAY_MS)
+                        lastProgressAt = SystemClock.elapsedRealtime()
                     }
-                }
-
-                written == AudioTrack.ERROR_DEAD_OBJECT -> {
-                    if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) {
-                        Log.e(TAG, "AudioTrack died after $recoveryAttempts recoveries; dropping stale chunk")
-                        return
+                    else -> {
+                        Log.e(TAG, "AudioTrack write returned error $written")
+                        if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) return
+                        track = recreateAudioTrack(track) ?: return
+                        recoveryAttempts++
+                        lastProgressAt = SystemClock.elapsedRealtime()
                     }
-                    track = recreateAudioTrack(track) ?: return
-                    recoveryAttempts++
-                    lastProgressAt = SystemClock.elapsedRealtime()
-                }
-
-                else -> {
-                    Log.e(TAG, "AudioTrack write returned error $written")
-                    if (recoveryAttempts >= MAX_TRACK_RECOVERY_ATTEMPTS) return
-                    track = recreateAudioTrack(track) ?: return
-                    recoveryAttempts++
-                    lastProgressAt = SystemClock.elapsedRealtime()
                 }
             }
+        } finally {
+            VoxoLatencyDiagnostics.recordAudioTrackWrite(
+                data.size.toLong(),
+                totalWritten.toLong(),
+                (SystemClock.elapsedRealtime() - writeStartedAtMs).coerceAtLeast(0L)
+            )
         }
     }
 
     suspend fun playAudioData(data: ByteArray) {
         if (!isStarted || data.isEmpty()) return
+        VoxoLatencyDiagnostics.recordPlayerEnqueued(data.size.toLong())
         try {
             audioChannel.send(data)
+        } catch (e: CancellationException) {
+            VoxoLatencyDiagnostics.recordPlayerQueueDiscarded(data.size.toLong())
+            throw e
         } catch (_: kotlinx.coroutines.channels.ClosedSendChannelException) {
+            VoxoLatencyDiagnostics.recordPlayerQueueDiscarded(data.size.toLong())
             // Normal during shutdown: do not report a player stop as an audio failure.
             Log.d(TAG, "Audio output queue closed while stopping the player")
         }

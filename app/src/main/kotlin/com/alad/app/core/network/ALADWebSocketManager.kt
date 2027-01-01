@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Base64
 import android.util.Log
+import com.alad.app.core.diagnostics.VoxoLatencyDiagnostics
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,7 +83,14 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     private data class QueuedInputAudio(
         val generation: Long,
-        val pcmData: ByteArray
+        val pcmData: ByteArray,
+        val queuedAtElapsedRealtimeMs: Long
+    )
+
+    private data class QueuedOutputAudio(
+        val base64Data: String,
+        val estimatedPcmBytes: Long,
+        val queuedAtElapsedRealtimeMs: Long
     )
 
     private val inputAudioGeneration = java.util.concurrent.atomic.AtomicLong(0L)
@@ -91,7 +99,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     private var inputAudioChannel: Channel<QueuedInputAudio>? = null
 
     @Volatile
-    private var outputAudioDecodeChannel: Channel<String>? = null
+    private var outputAudioDecodeChannel: Channel<QueuedOutputAudio>? = null
 
     private var inputAudioScope: CoroutineScope? = null
     private var inputAudioSenderJob: Job? = null
@@ -135,6 +143,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         firstInputAudioSentAtMs = 0L
         firstOutputAudioReceived = false
         firstOutputTextReceived = false
+        VoxoLatencyDiagnostics.recordGeminiSessionStarted()
         cancelPendingReconnect()
 
         val previousSocket = webSocket
@@ -319,6 +328,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                         val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
                         Log.i(TAG, "First translated subtitle received after " + latency + "ms")
                     }
+                    VoxoLatencyDiagnostics.recordGeminiTextReceived(canonicalTranslatedText.length)
                     onTextMessageReceived?.invoke(canonicalTranslatedText)
                 } else {
                     fallbackTextChunks.forEach { textDelta ->
@@ -328,6 +338,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                             val latency = if (sessionStartedAtMs > 0L) now - sessionStartedAtMs else -1L
                             Log.i(TAG, "First translated subtitle received after " + latency + "ms")
                         }
+                        VoxoLatencyDiagnostics.recordGeminiTextReceived(textDelta.length)
                         onTextMessageReceived?.invoke(textDelta)
                     }
                 }
@@ -358,6 +369,8 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                                 }
                                 // Decode Base64 on the dedicated serial worker, not the
                                 // OkHttp WebSocket listener thread.
+                                val estimatedBytes = VoxoLatencyDiagnostics.estimateBase64DecodedBytes(base64Data)
+                                VoxoLatencyDiagnostics.recordGeminiAudioPartReceived(estimatedBytes)
                                 enqueueTranslatedAudio(base64Data)
                             }
                         }
@@ -633,11 +646,14 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         val generation = inputAudioGeneration.incrementAndGet()
         val channel = Channel<QueuedInputAudio>(
             capacity = MAX_CAPTURE_SEND_QUEUE_CHUNKS,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST
+            onBufferOverflow = BufferOverflow.DROP_OLDEST,
+            onUndeliveredElement = { dropped ->
+                VoxoLatencyDiagnostics.recordInputDropped(dropped.pcmData.size.toLong())
+            }
         )
         // Do not discard older translated speech if decoding briefly falls behind.
         // The downstream suspending player queue provides bounded backpressure.
-        val outputChannel = Channel<String>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
+        val outputChannel = Channel<QueuedOutputAudio>(capacity = MAX_OUTPUT_AUDIO_DECODE_QUEUE_PARTS)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         inputAudioChannel = channel
@@ -645,6 +661,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         inputAudioScope = scope
         inputAudioSenderJob = scope.launch {
             for (frame in channel) {
+                VoxoLatencyDiagnostics.recordInputDequeued(frame.queuedAtElapsedRealtimeMs)
                 if (frame.generation != inputAudioGeneration.get() || manuallyDisconnected) {
                     continue
                 }
@@ -656,10 +673,15 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
             }
         }
         outputAudioDecodeJob = scope.launch {
-            for (base64Audio in outputChannel) {
+            for (queuedPart in outputChannel) {
+                VoxoLatencyDiagnostics.recordDecodeQueueDequeued(
+                    queuedPart.estimatedPcmBytes,
+                    queuedPart.queuedAtElapsedRealtimeMs
+                )
                 try {
-                    val audioBytes = Base64.decode(base64Audio, Base64.DEFAULT)
+                    val audioBytes = Base64.decode(queuedPart.base64Data, Base64.DEFAULT)
                     if (audioBytes.isNotEmpty() && !manuallyDisconnected) {
+                        VoxoLatencyDiagnostics.recordOutputAudioDecoded(audioBytes.size.toLong())
                         onBinaryMessageReceived?.invoke(audioBytes)
                     }
                 } catch (e: Exception) {
@@ -687,8 +709,16 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
     private fun enqueueTranslatedAudio(base64Audio: String) {
         val channel = outputAudioDecodeChannel ?: return
-        val result = channel.trySend(base64Audio)
+        val estimatedBytes = VoxoLatencyDiagnostics.estimateBase64DecodedBytes(base64Audio)
+        val queuedPart = QueuedOutputAudio(
+            base64Data = base64Audio,
+            estimatedPcmBytes = estimatedBytes,
+            queuedAtElapsedRealtimeMs = android.os.SystemClock.elapsedRealtime()
+        )
+        VoxoLatencyDiagnostics.recordDecodeQueueEnqueued(estimatedBytes)
+        val result = channel.trySend(queuedPart)
         if (result.isFailure) {
+            VoxoLatencyDiagnostics.recordDecodeQueueRejected(estimatedBytes)
             Log.e(TAG, "Translated audio decode queue is full or closed; output part could not be queued")
         }
     }
@@ -696,10 +726,14 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
     fun sendAudioData(pcmData: ByteArray) {
         if (pcmData.isEmpty() || manuallyDisconnected) return
         val channel = inputAudioChannel ?: return
+        val queuedAt = android.os.SystemClock.elapsedRealtime()
         val frame = QueuedInputAudio(
             generation = inputAudioGeneration.get(),
-            pcmData = pcmData
+            pcmData = pcmData,
+            queuedAtElapsedRealtimeMs = queuedAt
         )
+        VoxoLatencyDiagnostics.recordInputCaptured(pcmData.size.toLong())
+        VoxoLatencyDiagnostics.recordInputEnqueued()
         val result = channel.trySend(frame)
         if (result.isFailure) {
             Log.w(TAG, "Could not enqueue captured audio frame; dropping it")
@@ -799,7 +833,10 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
         val sent = socket.send(payload)
         if (!sent) {
             Log.w(TAG, "Audio frame could not be queued on the current WebSocket")
-        } else if (firstInputAudioSentAtMs == 0L) {
+        } else if (sent) {
+            VoxoLatencyDiagnostics.recordInputSent(socket.queueSize())
+        }
+        if (sent && firstInputAudioSentAtMs == 0L) {
             firstInputAudioSentAtMs = android.os.SystemClock.elapsedRealtime()
             val startupLatency = if (sessionStartedAtMs > 0L) {
                 firstInputAudioSentAtMs - sessionStartedAtMs
