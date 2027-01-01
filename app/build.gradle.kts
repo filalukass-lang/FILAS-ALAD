@@ -60,8 +60,10 @@ android {
 
     buildTypes {
         debug {
-            // Once the permanent key is configured, debug and release APKs
-            // share the same signer so either build can update the installed app.
+            // QA builds have an isolated package so they never replace the user's
+            // installed VOXO or its local settings when the debug signing key changes.
+            applicationIdSuffix = ".qa"
+            versionNameSuffix = "-qa"
             if (hasVoxoReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
