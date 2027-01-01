@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   push:
     # Include isolated fix branches so the QA APK is validated without merging into stable.
+    # This branch must always build an installable QA package before user testing.
     branches:
       - main
       - "ci/**"
