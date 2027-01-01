@@ -84,6 +84,7 @@ fun DiagnosticsScreen(
                 MetricRow("Odeslané do Gemini", metrics.inputFramesSent.toString())
                 MetricRow("Nedoručené rámce", metrics.inputFramesDropped.toString())
                 MetricRow("Čekající rámce", metrics.inputQueueChunks.toString())
+                MetricRow("Maximum rámců ve frontě", metrics.inputQueueHighWater.toString())
                 MetricRow("Maximum čekání ve vstupní frontě", "${metrics.maxInputQueueWaitMs} ms")
             }
             MetricCard("Gemini – první odpověď") {

@@ -123,9 +123,28 @@ object VoxoLatencyDiagnostics {
                 isRunning = false,
                 statusMessage = "Měření zastaveno. Soubor je připravený k exportu."
             )
+            val snapshot = mutableSnapshot.value
+            val summary = listOf(
+                "captured_frames=${snapshot.capturedFrames}",
+                "captured_bytes=${snapshot.capturedBytes}",
+                "input_queue_high_water=${snapshot.inputQueueHighWater}",
+                "input_queue_max_wait_ms=${snapshot.maxInputQueueWaitMs}",
+                "input_sent=${snapshot.inputFramesSent}",
+                "input_dropped=${snapshot.inputFramesDropped}",
+                "websocket_queue_high_water_bytes=${snapshot.websocketQueueHighWaterBytes}",
+                "first_text_latency_ms=${snapshot.firstTextLatencyMs ?: -1L}",
+                "first_audio_latency_ms=${snapshot.firstAudioLatencyMs ?: -1L}",
+                "decode_queue_high_water_ms=${snapshot.decodeQueueHighWaterMs}",
+                "decode_queue_rejected=${snapshot.decodeQueueRejected}",
+                "output_audio_parts=${snapshot.outputAudioParts}",
+                "player_queue_high_water_ms=${snapshot.playerQueueHighWaterMs}",
+                "audio_track_bytes_written=${snapshot.audioTrackBytesWritten}",
+                "audio_track_write_max_ms=${snapshot.audioTrackWriteMaxMs}",
+                "diagnostic_events_dropped=${snapshot.logEventsDropped}"
+            ).joinToString(";")
+            eventChannel?.trySend(csvRow(SystemClock.elapsedRealtime(), "diagnostics_summary", summary))
             eventChannel.also { eventChannel = null }
         }
-        channel?.trySend(csvRow(SystemClock.elapsedRealtime(), "diagnostics_stopped", ""))
         channel?.close()
     }
 
@@ -154,10 +173,12 @@ object VoxoLatencyDiagnostics {
 
     fun recordInputEnqueued() {
         if (!enabled) return
+        var depth = 0
         update {
-            val depth = it.inputQueueChunks + 1
+            depth = it.inputQueueChunks + 1
             it.copy(inputQueueChunks = depth, inputQueueHighWater = maxOf(it.inputQueueHighWater, depth))
         }
+        if (depth >= 2) event("input_queue_depth", "pending_frames=$depth")
     }
 
     fun recordInputDequeued(queuedAtElapsedRealtimeMs: Long) {
@@ -229,28 +250,36 @@ object VoxoLatencyDiagnostics {
 
     fun recordDecodeQueueEnqueued(estimatedPcmBytes: Long) {
         if (!enabled) return
+        var pendingMs = 0L
+        var parts = 0
+        val partMs = pcm16MonoDurationMs(estimatedPcmBytes, OUTPUT_SAMPLE_RATE)
         update {
-            val duration = pcm16MonoDurationMs(estimatedPcmBytes, OUTPUT_SAMPLE_RATE)
-            val nextDuration = it.decodeQueueDurationMs + duration
+            pendingMs = it.decodeQueueDurationMs + partMs
+            parts = it.decodeQueueParts + 1
             it.copy(
-                decodeQueueParts = it.decodeQueueParts + 1,
-                decodeQueueDurationMs = nextDuration,
-                decodeQueueHighWaterMs = maxOf(it.decodeQueueHighWaterMs, nextDuration)
+                decodeQueueParts = parts,
+                decodeQueueDurationMs = pendingMs,
+                decodeQueueHighWaterMs = maxOf(it.decodeQueueHighWaterMs, pendingMs)
             )
         }
+        event("decode_queue_enqueued", "parts=$parts;pending_audio_ms=$pendingMs;part_audio_ms=$partMs")
     }
 
     fun recordDecodeQueueDequeued(estimatedPcmBytes: Long, queuedAtElapsedRealtimeMs: Long) {
         if (!enabled) return
         val waitMs = (SystemClock.elapsedRealtime() - queuedAtElapsedRealtimeMs).coerceAtLeast(0L)
         val duration = pcm16MonoDurationMs(estimatedPcmBytes, OUTPUT_SAMPLE_RATE)
+        var pendingMs = 0L
+        var parts = 0
         update {
+            pendingMs = (it.decodeQueueDurationMs - duration).coerceAtLeast(0L)
+            parts = (it.decodeQueueParts - 1).coerceAtLeast(0)
             it.copy(
-                decodeQueueParts = (it.decodeQueueParts - 1).coerceAtLeast(0),
-                decodeQueueDurationMs = (it.decodeQueueDurationMs - duration).coerceAtLeast(0L)
+                decodeQueueParts = parts,
+                decodeQueueDurationMs = pendingMs
             )
         }
-        if (waitMs >= 50L) event("decode_queue_wait", "wait_ms=$waitMs;part_audio_ms=$duration")
+        event("decode_queue_dequeued", "parts=$parts;pending_audio_ms=$pendingMs;part_audio_ms=$duration;wait_ms=$waitMs")
     }
 
     fun recordDecodeQueueRejected(estimatedPcmBytes: Long) {
@@ -274,26 +303,35 @@ object VoxoLatencyDiagnostics {
 
     fun recordPlayerEnqueued(bytes: Long) {
         if (!enabled) return
+        var pendingMs = 0L
+        var parts = 0
+        val partMs = pcm16MonoDurationMs(bytes, OUTPUT_SAMPLE_RATE)
         update {
-            val duration = pcm16MonoDurationMs(bytes, OUTPUT_SAMPLE_RATE)
-            val nextDuration = it.playerQueueDurationMs + duration
+            pendingMs = it.playerQueueDurationMs + partMs
+            parts = it.playerQueueParts + 1
             it.copy(
-                playerQueueParts = it.playerQueueParts + 1,
-                playerQueueDurationMs = nextDuration,
-                playerQueueHighWaterMs = maxOf(it.playerQueueHighWaterMs, nextDuration)
+                playerQueueParts = parts,
+                playerQueueDurationMs = pendingMs,
+                playerQueueHighWaterMs = maxOf(it.playerQueueHighWaterMs, pendingMs)
             )
         }
+        event("player_queue_enqueued", "parts=$parts;pending_audio_ms=$pendingMs;part_audio_ms=$partMs")
     }
 
     fun recordPlayerDequeued(bytes: Long) {
         if (!enabled) return
         val duration = pcm16MonoDurationMs(bytes, OUTPUT_SAMPLE_RATE)
+        var pendingMs = 0L
+        var parts = 0
         update {
+            pendingMs = (it.playerQueueDurationMs - duration).coerceAtLeast(0L)
+            parts = (it.playerQueueParts - 1).coerceAtLeast(0)
             it.copy(
-                playerQueueParts = (it.playerQueueParts - 1).coerceAtLeast(0),
-                playerQueueDurationMs = (it.playerQueueDurationMs - duration).coerceAtLeast(0L)
+                playerQueueParts = parts,
+                playerQueueDurationMs = pendingMs
             )
         }
+        event("player_queue_dequeued", "parts=$parts;pending_audio_ms=$pendingMs;part_audio_ms=$duration")
     }
 
     fun recordPlayerQueueDiscarded(bytes: Long) {
