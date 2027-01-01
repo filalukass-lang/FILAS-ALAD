@@ -356,6 +356,21 @@ object DubbingSessionRepository {
         }
     }
 
+    /**
+     * Gemini output interruption only invalidates translated speech. Keep the
+     * source-video transcript visible; the next source transcription starts a
+     * fresh source caption instead of merging with the interrupted sentence.
+     */
+    fun onOutputInterrupted() {
+        translatedSubtitleClearJob?.cancel()
+        translatedSubtitleClearJob = null
+        clearFloatingSubtitlePages()
+        _liveSubtitleText.value = ""
+        isNewTurn = true
+        isNewSourceTurn = true
+        offlineSubtitleTurnActive = false
+    }
+
     fun clearSubtitle() {
         translatedSubtitleClearJob?.cancel()
         translatedSubtitleClearJob = null
