@@ -375,7 +375,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                 val turnComplete = serverContent.optBoolean("turnComplete", false) ||
                     serverContent.optBoolean("turn_complete", false)
                 if (turnComplete) onTurnComplete?.invoke()
-            }            } else if (json.has("setupComplete") || json.has("setup_complete")) {
+            } else if (json.has("setupComplete") || json.has("setup_complete")) {
                 var reconnectAfterFlush = false
                 synchronized(audioQueueLock) {
                     // Flush the short pending window in order. Keep setup marked unavailable
