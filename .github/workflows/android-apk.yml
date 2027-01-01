@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "ci/**"
+      - "fixes/**"
 
 concurrency:
   group: android-apk-${{ github.ref }}
