@@ -295,11 +295,14 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
 
             if (serverContent != null) {
                 val interrupted = serverContent.optBoolean("interrupted", false)
+                val turnComplete = serverContent.optBoolean("turnComplete", false) ||
+                    serverContent.optBoolean("turn_complete", false)
                 if (interrupted) {
                     // Invalidate queued and in-flight PCM before accepting output from
                     // the next turn. The player also flushes bytes already in AudioTrack.
                     flushOutputAudioForInterruption()
                     onOutputInterrupted?.invoke()
+                    if (turnComplete) onTurnComplete?.invoke()
                 }
 
                 // Preserve any source transcript carried by the interruption message.
@@ -372,9 +375,7 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     }
                 }
 
-                val turnComplete = serverContent.optBoolean("turnComplete", false) ||
-                    serverContent.optBoolean("turn_complete", false)
-                if (turnComplete) onTurnComplete?.invoke()
+                if (!interrupted && turnComplete) onTurnComplete?.invoke()
             } else if (json.has("setupComplete") || json.has("setup_complete")) {
                 var reconnectAfterFlush = false
                 synchronized(audioQueueLock) {
