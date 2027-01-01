@@ -60,8 +60,11 @@ android {
 
     buildTypes {
         debug {
-            // Once the permanent key is configured, debug and release APKs
-            // share the same signer so either build can update the installed app.
+            // Keep this diagnostic build installed alongside the user's existing VOXO app.
+            // Its isolated package also prevents an incompatible debug signer from forcing
+            // an uninstall (which would erase the original app's local settings).
+            applicationIdSuffix = ".diagnostics"
+            versionNameSuffix = "-diagnostics"
             if (hasVoxoReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
