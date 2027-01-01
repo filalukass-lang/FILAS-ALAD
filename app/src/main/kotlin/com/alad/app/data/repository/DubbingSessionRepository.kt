@@ -121,6 +121,10 @@ object DubbingSessionRepository {
             delay(subtitleDisplayDurationMs(text))
             _liveSubtitleText.value = ""
             isNewTurn = true
+            // Some providers omit turnComplete; begin paging after the normal idle timeout.
+            if (_floatingSubtitleText.value.isNotBlank() && floatingSubtitlePageJob?.isActive != true) {
+                scheduleFloatingSubtitleAdvance()
+            }
             translatedSubtitleClearJob = null
         }
     }
@@ -138,39 +142,11 @@ object DubbingSessionRepository {
         }
     }
 
-    private fun mergeSubtitleChunk(current: String, incoming: String): String {
-        if (current.isEmpty()) return incoming
-        return when {
-            incoming.startsWith(current, ignoreCase = true) -> incoming
-            current.startsWith(incoming, ignoreCase = true) || current.endsWith(incoming, ignoreCase = true) -> current
-            current.endsWith(" ") || incoming.startsWith(" ") ||
-                incoming.startsWith(",") || incoming.startsWith(".") ||
-                incoming.startsWith("!") || incoming.startsWith("?") ||
-                incoming.startsWith(";") || incoming.startsWith(":") -> current + incoming
-            else -> "$current $incoming"
-        }
-    }
+    private fun mergeSubtitleChunk(current: String, incoming: String): String =
+        LiveSubtitleTextAssembler.merge(current, incoming)
 
-    private fun splitFloatingSubtitlePages(text: String): List<String> {
-        val normalized = text.replace(Regex("\\s+"), " ").trim()
-        if (normalized.isEmpty()) return emptyList()
-
-        val pages = mutableListOf<String>()
-        var start = 0
-        while (start < normalized.length) {
-            var end = (start + FLOATING_PAGE_MAX_CHARS).coerceAtMost(normalized.length)
-            if (end < normalized.length) {
-                val wordBreak = normalized.lastIndexOf(' ', end)
-                if (wordBreak > start + 32) end = wordBreak
-            }
-
-            val page = normalized.substring(start, end).trim()
-            if (page.isNotEmpty()) pages += page
-            start = end
-            while (start < normalized.length && normalized[start].isWhitespace()) start++
-        }
-        return pages
-    }
+    private fun splitFloatingSubtitlePages(text: String): List<String> =
+        LiveSubtitleTextAssembler.splitPages(text, FLOATING_PAGE_MAX_CHARS)
 
     private fun publishFloatingSubtitlePage() {
         val page = floatingSubtitlePages.getOrNull(floatingSubtitlePageIndex)
@@ -317,7 +293,9 @@ object DubbingSessionRepository {
             updatedTurnText
         }
 
-        updateFloatingSubtitlePages(updatedTurnText, startsNewTurn)
+        // Keep one coherent live caption visible while streamed text is still arriving.
+        // Automatic page changes begin on turnComplete (or the idle timeout fallback).
+        updateFloatingSubtitlePages(updatedTurnText, startsNewTurn, advancePages = false)
         scheduleTranslatedSubtitleClear()
     }
 
