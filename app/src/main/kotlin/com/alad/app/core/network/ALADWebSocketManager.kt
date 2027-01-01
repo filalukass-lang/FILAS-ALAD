@@ -524,6 +524,13 @@ class ALADWebSocketManager(private val client: OkHttpClient) {
                     })
                 })
 
+                // This is a one-way media dubbing session, not a conversational assistant.
+                // New source speech must not cancel the translated audio currently being
+                // generated for the previous source segment.
+                put("realtimeInputConfig", JSONObject().apply {
+                    put("activityHandling", "NO_INTERRUPTION")
+                })
+
                 // Gemini accepts translation-focused system guidance only at session setup.
                 // Keep language-specific instructions aligned with the selected target language.
                 val czechPronunciationInstruction =
