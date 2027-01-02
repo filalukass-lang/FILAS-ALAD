@@ -402,17 +402,15 @@ class AudioPlayerManager(private val context: Context) {
         }
 
         try {
-            // Only STREAM_MUSIC is attenuated here. VOXO's assistant AudioTrack
-            // remains on the known-good independent usage and its own setVolume().
-            // A squared curve gives finer control over the quiet range.
-            val ratio = if (isMuted) 0f else volumeRatio.coerceIn(0f, 1f)
-            val curve = ratio * ratio
-            val targetVolume = when {
-                ratio <= 0f -> 0
-                initialMusicVolume <= 0 -> 0
-                else -> (initialMusicVolume * curve)
+            // Keep the original-video slider independent from the AI AudioTrack.
+            // Match the known-working #150 linear scaling instead of applying a
+            // squared curve that made the media slider feel unresponsive.
+            val targetVolume = if (isMuted) {
+                0
+            } else {
+                (initialMusicVolume * volumeRatio.coerceIn(0f, 1f))
                     .roundToInt()
-                    .coerceIn(1, maxMusicVolume)
+                    .coerceIn(0, maxMusicVolume)
             }
 
             manager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
