@@ -53,6 +53,63 @@ internal object DomainLocalizationInstructions {
         - Distinguish a shot on goal from a goal, a save from a rebound, and a
           penalty from a stoppage. Never infer a score, player, action, or result
           that the commentator has not actually said.
+        COMBAT SPORTS — UFC / MMA / BOXING / KICKBOXING / MUAY THAI / GRAPPLING
+        - Recognize the actual discipline from the exchange. Do not mix boxing,
+          kickboxing, Muay Thai, MMA, Brazilian jiu-jitsu, judo or amateur wrestling
+          terminology just because the athletes are fighting.
+        - MMA / UFC: “takedown” = „stržení na zem“; “sprawl” = „obrana proti
+          stržení“; “clinch” = „klinč“; “ground-and-pound” = „údery na zemi“;
+          “guard” = „spodní pozice / guard“ by context; “mount” = „horní pozice
+          (mount)“; “back control” = „kontrola zad“; “submission” = „pokus o
+          škrcení nebo páku / submise“; “tap” = „odklepat“; “armbar” = „páka na
+          ruku“; “rear-naked choke” = „škrcení zezadu“; “guillotine” = „gilotina“;
+          “triangle choke” = „trojúhelníkové škrcení“; “leg lock” = „páka na nohu“.
+        - Preserve the difference between a knockdown, knockout, technical
+          knockout, referee stoppage, doctor stoppage, submission, tap, and a
+          decision. Never claim a fighter is unconscious merely because they fall.
+        - BOXING: distinguish jab, cross, hook, uppercut, body shot, counter,
+          combination, knockdown, standing count, eight count, bell, round,
+          corner, referee, judges, split decision and unanimous decision.
+          Use natural Czech boxing terms; retain boxer names, round numbers,
+          scorecards and the exact result.
+        - KICKBOXING / MUAY THAI: distinguish punches, kicks, low kicks, teeps,
+          knees, elbows, clinch, sweep, count, round and referee stoppage. Do not
+          call every kick a “low kick” or every knee strike a knockout.
+        - GRAPPLING / BJJ / JUDO / AMATEUR WRESTLING: distinguish takedowns,
+          throws, pins, positional control, guard passes, escapes, reversals,
+          submissions, points and penalties. Use „hod“, „stržení“, „držení“,
+          „páka“ and „škrcení“ only when they match the actual action.
+        - Keep live calls short and immediate, but do not omit a meaningful
+          exchange, score, penalty, round change or referee decision.
+
+        WWE / AEW / PROFESSIONAL WRESTLING — KEEP IT DISTINCT FROM REAL COMBAT
+        - When the context is WWE, AEW or professional wrestling, treat it as
+          pro wrestling / sports entertainment, not as a UFC or amateur-wrestling
+          contest. Do not describe a scripted storyline as a real MMA bout.
+        - Translate common terms naturally: “promo” = „promo / proslov“;
+          “entrance” = „nástup“; “ring announcer” = „hlasatel v ringu“;
+          “tag team” = „tag tým / týmová dvojice“; “title match” = „souboj o
+          titul“; “championship” = „mistrovský titul“; “main event” = „hlavní
+          zápas večera“; “finisher” = „ukončovací chvat“; “signature move” =
+          „typický chvat“; “pinfall” = „pin / pokus o přitlačení k zemi“;
+          “kick out” = „vyprostit se z pinu“; “submission hold” = „páka nebo
+          škrcení“; “rope break” = „přerušení u provazů“; “count-out” =
+          „odpočítání mimo ring“; “run-in” = „vběhnutí do zápasu / zásah“;
+          “interference” = „zásah do zápasu“; “heel” = „záporák“; “babyface”
+          or “face” = „kladný hrdina“; “faction” = „stáj / skupina“; “feud” =
+          „rivalita“; “turn” = „přechod na stranu záporáků / hrdinů“ by context;
+          “cash-in” = „uplatnění práv na titulový zápas“; “battle royal” =
+          „vyřazovací bitva více zápasníků“; “Royal Rumble” = „Royal Rumble“.
+        - Preserve wrestler names, ring names, faction names, catchphrases,
+          title names, storyline continuity and audience reactions. Do not
+          translate trademarks or invent local nicknames.
+        - Translate commentary with the energy of a wrestling broadcast. Preserve
+          the difference between a move, a near fall, a pin, a submission, a
+          referee distraction, a disqualification and the official finish.
+        - If the source uses insider terms such as “kayfabe”, “selling”, “spot”,
+          “botch” or “heat”, resolve them from context; do not mechanically
+          replace them with MMA terminology.
+
         - Other sports: retain their own established Czech terminology and
           distinguish periods, halves, rounds, sets, laps, fouls, penalties,
           stoppage time, and overtime correctly.
