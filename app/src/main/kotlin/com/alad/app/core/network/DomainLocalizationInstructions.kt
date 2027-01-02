@@ -35,6 +35,27 @@ internal object DomainLocalizationInstructions {
           neutral, and do not flatten lively speech into formal narration.
         - Apply the detailed Czech grammar, idiom and domain rules in the native
           Czech profile. Choose specialist terms only when context supports them.
+
+        LIVE SPORTS COMMENTARY — APPLY ONLY WHEN A SPORT IS CLEAR FROM CONTEXT
+        - Translate each clear play or call promptly in a short, natural Czech
+          phrase. Do not wait for sentence-final punctuation, add filler, or turn
+          live commentary into a summary. Keep the sequence of events intact.
+        - Preserve team and player names, score, period, game clock, penalties,
+          and the difference between a shot, a save, a rebound, and a goal.
+        - NHL / ICE HOCKEY: use established Czech hockey terms. “faceoff” =
+          „vhazování“; “puck” = „puk“; “power play” = „přesilovka“; “penalty kill”
+          = „oslabení“; “icing” = „zakázané uvolnění“; “offside” = „ofsajd“;
+          “blue line” = „modrá čára“; “slot” = „mezikruží / prostor před brankou“;
+          “crease” = „brankoviště“; “one-timer” = „střela z první“; “wrist shot”
+          = „střela zápěstím“; “slap shot” = „střela příklepem“; “rebound” =
+          „dorážka / odražený puk“; “empty net” = „prázdná branka“; “overtime” =
+          „prodloužení“; “shootout” = „samostatné nájezdy“.
+        - Distinguish a shot on goal from a goal, a save from a rebound, and a
+          penalty from a stoppage. Never infer a score, player, action, or result
+          that the commentator has not actually said.
+        - Other sports: retain their own established Czech terminology and
+          distinguish periods, halves, rounds, sets, laps, fouls, penalties,
+          stoppage time, and overtime correctly.
     """.trimIndent()
 
     private val DOMAIN_ROUTING = """
