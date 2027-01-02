@@ -19,6 +19,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 class AudioPlayerManager(private val context: Context) {
@@ -37,12 +38,14 @@ class AudioPlayerManager(private val context: Context) {
     // Track queued PCM in bytes so the live path can bound waiting audio by duration,
     // not just by an arbitrary number of model parts.
     private val queuedAudioBytes = AtomicLong(0L)
+    private val queuedAudioChunkCount = AtomicInteger(0)
     // Live dubbing must prefer current commentary over replaying a growing stale backlog.
     private val audioChannel = Channel<QueuedAudioChunk>(
         capacity = MAX_QUEUED_AUDIO_CHUNKS,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
         onUndeliveredElement = { dropped ->
             queuedAudioBytes.addAndGet(-dropped.pcmData.size.toLong())
+            queuedAudioChunkCount.decrementAndGet()
         }
     )
     private var playbackJob: Job? = null
@@ -105,6 +108,7 @@ class AudioPlayerManager(private val context: Context) {
         playbackJob = playerScope.launch {
             for (queuedChunk in audioChannel) {
                 queuedAudioBytes.addAndGet(-queuedChunk.pcmData.size.toLong())
+                queuedAudioChunkCount.decrementAndGet()
                 if (!queuedChunk.isStillCurrent()) continue
                 val chunk = queuedChunk.pcmData
                 if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) continue
@@ -302,9 +306,11 @@ class AudioPlayerManager(private val context: Context) {
         if (pcmData.isEmpty()) return
 
         queuedAudioBytes.addAndGet(pcmData.size.toLong())
+        queuedAudioChunkCount.incrementAndGet()
         val result = audioChannel.trySend(QueuedAudioChunk(pcmData, isStillCurrent))
         if (result.isFailure) {
             queuedAudioBytes.addAndGet(-pcmData.size.toLong())
+            queuedAudioChunkCount.decrementAndGet()
             Log.d(TAG, "Audio output queue is closed while stopping the player")
             return
         }
@@ -322,11 +328,14 @@ class AudioPlayerManager(private val context: Context) {
         var droppedChunks = 0
         var queuedBytes = queuedAudioBytes.get()
 
-        while (queuedBytes > MAX_QUEUED_AUDIO_BYTES) {
+        // Always preserve the newest part, even if a single model part is longer
+        // than the budget. Only evict older complete parts when a newer part exists.
+        while (queuedBytes > MAX_QUEUED_AUDIO_BYTES && queuedAudioChunkCount.get() > 1) {
             val result = audioChannel.tryReceive()
             if (!result.isSuccess) break
             val removed = result.getOrNull() ?: break
             queuedBytes = queuedAudioBytes.addAndGet(-removed.pcmData.size.toLong())
+            queuedAudioChunkCount.decrementAndGet()
             droppedChunks++
         }
 
@@ -350,6 +359,7 @@ class AudioPlayerManager(private val context: Context) {
             if (result.isSuccess) {
                 val removed = result.getOrNull() ?: break
                 queuedAudioBytes.addAndGet(-removed.pcmData.size.toLong())
+                queuedAudioChunkCount.decrementAndGet()
                 removedChunks++
             } else {
                 break
