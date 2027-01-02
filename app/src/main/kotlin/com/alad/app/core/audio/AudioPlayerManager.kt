@@ -126,12 +126,12 @@ class AudioPlayerManager(private val context: Context) {
     }
 
     private fun createAudioAttributes(): AudioAttributes {
-        // Preserve the known-good #150 route. VOXO's AI speech stays on the
-        // assistant/voice-command usage and keeps its direct AudioTrack gain.
-        // Do not move it to STREAM_ACCESSIBILITY: that stream was silent on the
-        // tested Xiaomi device and broke the working translated output.
+        // VOXO's synthesized dubbing is media playback, not a voice-command
+        // prompt. Use USAGE_MEDIA so HyperOS Sound Assistant recognizes VOXO
+        // as a separate media app from the foreground video/game player.
+        // Keep speech content type so Android can apply speech-appropriate DSP.
         return AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
     }
