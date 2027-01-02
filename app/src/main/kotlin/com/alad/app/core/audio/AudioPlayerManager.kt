@@ -14,10 +14,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 
 class AudioPlayerManager(private val context: Context) {
     private data class QueuedAudioChunk(
@@ -32,9 +34,17 @@ class AudioPlayerManager(private val context: Context) {
     private val trackLock = Any()
 
     private val playerScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    // Preserve the order of generated speech. A bounded suspending queue applies
-    // backpressure instead of silently deleting the beginning of spoken phrases.
-    private val audioChannel = Channel<QueuedAudioChunk>(capacity = MAX_QUEUED_AUDIO_CHUNKS)
+    // Track queued PCM in bytes so the live path can bound waiting audio by duration,
+    // not just by an arbitrary number of model parts.
+    private val queuedAudioBytes = AtomicLong(0L)
+    // Live dubbing must prefer current commentary over replaying a growing stale backlog.
+    private val audioChannel = Channel<QueuedAudioChunk>(
+        capacity = MAX_QUEUED_AUDIO_CHUNKS,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+        onUndeliveredElement = { dropped ->
+            queuedAudioBytes.addAndGet(-dropped.pcmData.size.toLong())
+        }
+    )
     private var playbackJob: Job? = null
 
     private var initialMusicVolume: Int = -1
@@ -56,6 +66,8 @@ class AudioPlayerManager(private val context: Context) {
         // Keep a small number of model parts queued. Do not split a complete
         // returned speech part into tiny frames here: it may arrive in one burst.
         private const val MAX_QUEUED_AUDIO_CHUNKS = 24
+        private const val MAX_QUEUED_AUDIO_DURATION_MS = 1_200L
+        private const val MAX_QUEUED_AUDIO_BYTES = SAMPLE_RATE * 2L * MAX_QUEUED_AUDIO_DURATION_MS / 1_000L
         private const val WRITE_STALL_TIMEOUT_MS = 1800L
         private const val MAX_TRACK_RECOVERY_ATTEMPTS = 2
         private const val WRITE_RETRY_DELAY_MS = 5L
@@ -92,6 +104,7 @@ class AudioPlayerManager(private val context: Context) {
 
         playbackJob = playerScope.launch {
             for (queuedChunk in audioChannel) {
+                queuedAudioBytes.addAndGet(-queuedChunk.pcmData.size.toLong())
                 if (!queuedChunk.isStillCurrent()) continue
                 val chunk = queuedChunk.pcmData
                 if (isDubbingMuted || currentVolume <= 0.01f || chunk.isEmpty()) continue
@@ -277,11 +290,52 @@ class AudioPlayerManager(private val context: Context) {
 
     suspend fun playAudioData(data: ByteArray, isStillCurrent: () -> Boolean) {
         if (!isStarted || data.isEmpty() || !isStillCurrent()) return
-        try {
-            audioChannel.send(QueuedAudioChunk(data, isStillCurrent))
-        } catch (_: kotlinx.coroutines.channels.ClosedSendChannelException) {
-            // Normal during shutdown: do not report a player stop as an audio failure.
-            Log.d(TAG, "Audio output queue closed while stopping the player")
+
+        // AudioTrack is configured for mono PCM16. An odd trailing byte is not a
+        // complete sample and must not shift sample alignment in the next write.
+        val pcmData = if (data.size % 2 == 0) {
+            data
+        } else {
+            Log.w(TAG, "Discarding one incomplete trailing PCM16 byte")
+            data.copyOf(data.size - 1)
+        }
+        if (pcmData.isEmpty()) return
+
+        queuedAudioBytes.addAndGet(pcmData.size.toLong())
+        val result = audioChannel.trySend(QueuedAudioChunk(pcmData, isStillCurrent))
+        if (result.isFailure) {
+            queuedAudioBytes.addAndGet(-pcmData.size.toLong())
+            Log.d(TAG, "Audio output queue is closed while stopping the player")
+            return
+        }
+
+        trimQueuedAudioToLatencyBudget()
+    }
+
+    /**
+     * Keep no more than about 1.2 seconds of translated PCM waiting in the
+     * software queue. If the device cannot play as fast as Gemini emits audio,
+     * discard the oldest complete parts instead of letting the dub drift further
+     * and further behind the live source.
+     */
+    private fun trimQueuedAudioToLatencyBudget() {
+        var droppedChunks = 0
+        var queuedBytes = queuedAudioBytes.get()
+
+        while (queuedBytes > MAX_QUEUED_AUDIO_BYTES) {
+            val result = audioChannel.tryReceive()
+            if (!result.isSuccess) break
+            val removed = result.getOrNull() ?: break
+            queuedBytes = queuedAudioBytes.addAndGet(-removed.pcmData.size.toLong())
+            droppedChunks++
+        }
+
+        if (droppedChunks > 0) {
+            val queuedDurationMs = queuedBytes.coerceAtLeast(0L) * 1_000L / (SAMPLE_RATE * 2L)
+            Log.w(
+                TAG,
+                "Live audio backlog trimmed: droppedChunks=$droppedChunks, queuedDuration=${queuedDurationMs}ms"
+            )
         }
     }
 
@@ -293,7 +347,13 @@ class AudioPlayerManager(private val context: Context) {
         var removedChunks = 0
         while (true) {
             val result = audioChannel.tryReceive()
-            if (result.isSuccess) removedChunks++ else break
+            if (result.isSuccess) {
+                val removed = result.getOrNull() ?: break
+                queuedAudioBytes.addAndGet(-removed.pcmData.size.toLong())
+                removedChunks++
+            } else {
+                break
+            }
         }
 
         synchronized(trackLock) {
